@@ -802,7 +802,7 @@ export function createInterface(host: InterfaceHost): Interface {
   root.append(
     el('div', { class: 'lc-keys', attrs: { 'data-ui': 'keys', 'aria-hidden': 'true' } }, [
       keyHint('F', t('fly')),
-      keyHint('Esc', t('whole island')),
+      keyHint('Esc', t('reset view')),
       keyHint(mac ? '\u2318Z' : 'Ctrl Z', t('undo')),
     ]),
   );
