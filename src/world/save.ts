@@ -401,7 +401,7 @@ function decode(code: string): DecodeResult {
   if (nextSeq < 1) return { ok: false, reason: DAMAGED };
   const blocks = new Map<CellKey, Block>();
   const nBlocks = r.varint();
-  if (nBlocks > 48 * 48 * 32) return { ok: false, reason: DAMAGED };
+  if (nBlocks > 48 * 48 * SIZE_Y) return { ok: false, reason: DAMAGED };
   let px = 0, py = 0, pz = 0, pseq = 0;
   /** Cells in the order they were read (the ruins section points into it). */
   const order: CellKey[] = [];
@@ -435,7 +435,7 @@ function decode(code: string): DecodeResult {
   const floors = new Map<CellKey, FloorKind>();
   let prev = -1;
   const nFloors = r.varint();
-  if (nFloors > 48 * 48 * 32) return { ok: false, reason: DAMAGED };
+  if (nFloors > 48 * 48 * SIZE_Y) return { ok: false, reason: DAMAGED };
   for (let i = 0; i < nFloors; i++) {
     const cell = prev + r.varint();
     if (cell === prev || !cellOk(cell)) return { ok: false, reason: DAMAGED };
@@ -447,7 +447,7 @@ function decode(code: string): DecodeResult {
   const edges = new Map<EdgeKey, EdgeKind>();
   prev = -1;
   const nEdges = r.varint();
-  if (nEdges > 48 * 48 * 32 * 2) return { ok: false, reason: DAMAGED };
+  if (nEdges > 48 * 48 * SIZE_Y * 2) return { ok: false, reason: DAMAGED };
   for (let i = 0; i < nEdges; i++) {
     const e = prev + r.varint();
     if (e === prev) return { ok: false, reason: DAMAGED };

@@ -249,7 +249,7 @@ function walk(c: Coder, src: World | null, moreFlags = 0): Decoded {
   // Edges, in key order, each a step on from the last.
   const edgeKeys = src ? [...src.edges.keys()].sort((a, b) => a - b) : [];
   const nEdges = uint(c, C.edges, edgeKeys.length);
-  if (nEdges > 48 * 48 * 32 * 2) damaged();
+  if (nEdges > 48 * 48 * SIZE_Y * 2) damaged();
   const edges = new Map<EdgeKey, EdgeKind>();
   let prev = -1;
   let pek = 0;

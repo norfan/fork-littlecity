@@ -19,6 +19,7 @@ import {
   keyZ,
   neighbor,
   NO_CELL,
+  SIZE_Y,
   type CellKey,
   type Dir4,
   type EdgeKey,
@@ -47,7 +48,7 @@ export function cellInGrid(cell: unknown): cell is CellKey {
     typeof cell === 'number' &&
     Number.isInteger(cell) &&
     cell >= 0 &&
-    cell < 1 << 17 &&
+    cell < SIZE_Y << 12 &&
     inBounds(keyX(cell), keyY(cell), keyZ(cell))
   );
 }
