@@ -2374,3 +2374,20 @@ hooks in `src/ui/interface.ts`, `src/ui/towns.ts`, `src/ui/dots*.ts`,
 locale files and `tools/deploy-pages.sh`. Nothing pushed or published
 from them. Anything of the orchestrator's that touches those files
 should be kept small and merged early.
+
+**2026-11-29, 17:12 PST: live is the build from `0f5cb1b0`** (bundle
+`app-DasOxEUK.js`, published by the strategy chat with Derek's
+sign-off; checked by the orchestrator on the site and on `gh-pages`).
+It is `92a741ce` (raiders off by default, the tree fix, on top of the
+orchestrator's `e55df96c`) plus the Almanac clips: every building's
+entry plays a short clip of it being built
+(`public/guide/clips/<id>.webm` and `.mp4`, made with
+`npm run guide -- --clips [id]`; every clip on screen plays, 8 at most
+on a desktop and 5 on a phone; each starts and loops on the finished
+building). Branch `preview/almanac-clips`, gate green. In `main` too,
+with clips for the port update's buildings (port, container-cranes,
+shipyard) so `main`'s guide test passes. **From now on a new building
+entry in the guide needs its clip rendered, or `guide.test.ts`
+fails**: say so in any brief that adds a building. The port update on
+`main` is still not live. **Base the next release on
+`site/preview/almanac-clips` (`0f5cb1b0`).**
