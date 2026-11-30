@@ -49,7 +49,6 @@ const app = (over: Partial<ForumAppHost> = {}): ForumAppHost => ({
   town: () => ({ code: 'CODE', worth: true, from: null, visiting: false }),
   picture: () => ({ full: 'data:image/jpeg;base64,AAAA', thumb: 'data:image/jpeg;base64,BBBB' }),
   visit: () => null,
-  copy: () => null,
   ...over,
 });
 

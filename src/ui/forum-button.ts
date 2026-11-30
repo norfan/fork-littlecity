@@ -76,13 +76,12 @@ export interface ForumAppHost {
    */
   picture(): { full: string; thumb: string | null } | null;
   /**
-   * Opens a post's town to look at (visiting mode, the banner with Make a copy and Back to my town); a reason
+   * Opens a post's town to look at (visiting mode, the banner with Make a copy and Back to my town; the first
+   * thing the player changes there makes the copy for them); a reason
    * if it cannot be opened. `then.back` reopens the forum on the post after Back to my town; `then.copied`
-   * counts a copy made from the banner.
+   * counts a copy made from the banner or by building.
    */
   visit(post: PostTown, then: { back(): void; copied(): void }): string | null;
-  /** The post's town becomes a new town of the player's (the visit under way, with what they built, if it is this post's); a reason if not. */
-  copy(post: PostTown): string | null;
 }
 
 /** Everything the forum module is given. */

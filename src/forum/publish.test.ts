@@ -25,7 +25,7 @@ describe('the limits', () => {
   });
 
   test('a name of 1 to 20 characters', () => {
-    expect(checkWords('   ', 'hi')).toBe('Pick a name first.');
+    expect(checkWords('   ', 'hi')).toBeNull(); // no name: posted as Anonymous
     expect(checkWords('小'.repeat(20), '')).toBeNull();
     expect(checkWords('🐱'.repeat(20), '')).toBeNull();
     expect(checkWords('a'.repeat(21), '')).toBe('A name is 1 to 20 characters.');
@@ -63,7 +63,6 @@ function host(town: { from?: string | null; worth?: boolean }) {
       town: () => ({ code: 'TOWN', worth: town.worth ?? true, from: town.from ?? null, visiting: false }),
       picture: () => ({ full: 'data:image/jpeg;base64,AAAA', thumb: 'data:image/jpeg;base64,BBBB' }),
       visit: () => null,
-      copy: () => null,
     },
     say: () => undefined,
     retake: () => undefined,
@@ -93,6 +92,18 @@ describe('posting', () => {
     await settle();
     expect(sent).toEqual([{ code: 'TOWN', caption: 'my harbour', picture: 'data:image/jpeg;base64,AAAA', thumb: 'data:image/jpeg;base64,BBBB', parent: 'orig7' }]);
     expect(posted).toEqual(['new1']);
+  });
+
+  test('no name typed: the post goes out as Anonymous', async () => {
+    const { h, sent } = host({});
+    const names: string[] = [];
+    (h.api as unknown as { setName(name: string): Promise<void> }).setName = async (name) => void names.push(name);
+    const root = createPublishDialog(h).el as unknown as FakeElement;
+    root.querySelector('[data-forum="pub-name"]')!.value = '   ';
+    root.querySelector('[data-forum="pub-post"]')!.click();
+    await settle();
+    expect(names).toEqual(['Anonymous']);
+    expect(sent).toHaveLength(1);
   });
 
   test('a town of the player\'s own has no parent; an empty island cannot be sent', async () => {

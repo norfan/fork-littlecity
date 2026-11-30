@@ -175,6 +175,17 @@ let townWork = 0;
 /** When the dressing is worked out: at once, or on a slow device a little after the edit is drawn. */
 const pace = createPace();
 
+/** A forum visit under way: the post, the player's own world held in memory to go back to, and the banner. */
+let forumVisit: {
+  post: PostTown;
+  mine: { start: GameStart; current: string | null; autosave: boolean; visiting: boolean; camera: CameraPose };
+  /** The town as it was opened: once the world is another, the player has changed it. */
+  opened: World;
+  copied(): void;
+  closeBanner(): void;
+} | null = null;
+// (Declared here, before the game is made: the game reports a change as it starts.)
+
 const game = createGame(tiered(start), {
   // CONTRACTS section 12: setTown before life.sync, so the instances exist.
   show(shape: ShapePlan, landed: Edit | null, more?: readonly Edit[]) {
@@ -194,6 +205,7 @@ const game = createGame(tiered(start), {
   },
   changed() {
     ui?.sync();
+    keepVisitedTown();
     autosave.schedule();
   },
 });
@@ -265,12 +277,6 @@ function leaveSpecialTown(): void {
 }
 
 // ── Global Village: visiting a post's town, and making it the player's (src/ui/forum-button.ts) ──
-/** A forum visit under way: the post, the player's own world held in memory to go back to, and the banner. */
-let forumVisit: {
-  post: PostTown;
-  mine: { start: GameStart; current: string | null; autosave: boolean; visiting: boolean; camera: CameraPose };
-  closeBanner(): void;
-} | null = null;
 function endForumVisit(): void {
   forumVisit?.closeBanner();
   forumVisit = null;
@@ -312,8 +318,19 @@ function visitPost(post: PostTown, then: { back(): void; copied(): void }): stri
       },
     },
   ]);
-  forumVisit = { post, mine, closeBanner };
+  forumVisit = { post, mine, opened: game.world, copied: then.copied, closeBanner };
   return null;
+}
+/**
+ * The player changed the town they are visiting (a piece put down, the land shaped, a town grown, mischief):
+ * it becomes a copy of theirs there and then, as the banner's Make a copy would make it, with the change in
+ * it, and the banner goes. Not in a browser that keeps no towns: there the visit stays a visit, and Back to my
+ * town still has the player's own town to go back to.
+ */
+function keepVisitedTown(): void {
+  const v = forumVisit;
+  if (!v || game.world === v.opened || autosave.failed) return;
+  if (copyPost(v.post) === null) v.copied();
 }
 /** Back to my town after a forum visit: the world held in memory, as it was, where the camera was. */
 function backFromVisit(): void {
@@ -456,7 +473,6 @@ ui = createInterface({
       return pics ? { full: pics[0]!, thumb: pics[1] ?? null } : null;
     },
     visit: visitPost,
-    copy: copyPost,
   },
   newIsland(seed) {
     leaving();

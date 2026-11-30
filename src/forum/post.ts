@@ -1,5 +1,5 @@
 // A post in Global Village (design, "A post"): its picture, caption, who and when, what it was built on,
-// Visit, Make a copy, the heart, Share, Delete for the player's own, and its comments with a box to write
+// Visit, the heart, Share, Delete for the player's own, and its comments with a box to write
 // one. Shown over the feed (on a phone, the whole window). Owner: Interface.
 //
 // Player text (names, captions, comments) only ever reaches the page as text: el()'s `text`, never `html`.
@@ -96,6 +96,11 @@ export function metaLine(post: Post, now: number, openParent?: (id: string) => v
   return meta;
 }
 
+/** The name a post or a comment goes out under: what was typed, or Anonymous (in the writer's own language) when nothing was. */
+export function nameOr(name: string): string {
+  return name.trim() || t('Anonymous');
+}
+
 /** A text box that holds at most `max` characters as a reader counts them (code points). */
 export function limitTo(input: HTMLInputElement | HTMLTextAreaElement, max: number, counter?: HTMLElement): () => void {
   const update = (): void => {
@@ -139,7 +144,7 @@ export function createPostView(host: PostViewHost, id: string): PostView {
     const meta = metaLine(post, now(), (pid) => host.openPost(pid));
 
     const town = { id: post.id, name: post.name, code: post.code };
-    const visit = el('button', { class: 'lc-text-btn', text: t('Visit'), attrs: { type: 'button', 'data-forum': 'visit' } });
+    const visit = el('button', { class: 'lc-text-btn lc-primary', text: t('Visit'), attrs: { type: 'button', 'data-forum': 'visit' } });
     visit.addEventListener('click', () => {
       const reason = host.app.visit(town, {
         back: () => host.reopen(post.id),
@@ -153,12 +158,10 @@ export function createPostView(host: PostViewHost, id: string): PostView {
       track('post_visited');
       host.close();
     });
-    const copy = el('button', { class: 'lc-text-btn lc-primary', text: t('Make a copy'), attrs: { type: 'button', 'data-forum': 'copy' } });
-    copy.addEventListener('click', () => copyPost(host, post, town));
     const heart = heartButton(post, (liked) => toggleLike(host.api, post, liked, (p) => (heart.show(p), host.changed(p)), host.say), 'lc-forum-heart-big');
     const share = el('button', { class: 'lc-text-btn', text: t('Share'), attrs: { type: 'button', 'data-forum': 'share' } });
     share.addEventListener('click', () => void sharePost(host, post.id));
-    const actions = el('div', { class: 'lc-forum-actions' }, [visit, copy, heart.el, share]);
+    const actions = el('div', { class: 'lc-forum-actions' }, [visit, heart.el, share]);
     if (post.mine) {
       const del = el('button', { class: 'lc-text-btn lc-forum-quiet', text: t('Delete'), attrs: { type: 'button', 'data-forum': 'delete' } });
       del.addEventListener('click', () => askDelete());
@@ -264,12 +267,7 @@ export function createPostView(host: PostViewHost, id: string): PostView {
     const submit = async (): Promise<void> => {
       const said = text.value.trim();
       if (sending || !said) return;
-      const name = nameBox ? nameBox.value.trim() : '';
-      if (nameBox && !name) {
-        host.say(t('Pick a name first.'));
-        nameBox.focus();
-        return;
-      }
+      const name = nameBox ? nameOr(nameBox.value) : '';
       sending = true;
       send.disabled = true;
       try {
@@ -320,16 +318,6 @@ export function createPostView(host: PostViewHost, id: string): PostView {
   void load();
   track('post_opened');
   return { el: root, id };
-}
-
-/** Make a copy: counted on the server once per player (made silently if need be), then the town is the player's. */
-export function copyPost(host: Pick<PostViewHost, 'api' | 'app' | 'say' | 'close' | 'changed'>, post: Post, town: { id: string; name: string; code: string }): void {
-  const reason = host.app.copy(town);
-  if (reason) return host.say(reason);
-  countCopy(host.api, post.id);
-  post.copies++;
-  host.changed(post);
-  host.close();
 }
 
 /** A copy made: counted on the server (once per player; the identity made silently if need be) when it can be reached. The copy is the player's either way. */

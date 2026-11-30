@@ -9,7 +9,7 @@ import { el, iconButton } from '@/ui/dom';
 import type { ForumAppHost } from '@/ui/forum-button';
 import { codePoints, ForumError, LIMITS, type ForumApi } from './api';
 import { glyph } from './glyphs';
-import { limitTo } from './post';
+import { limitTo, nameOr } from './post';
 
 /** Why the town on screen cannot be posted, or null. */
 export function cannotPost(town: { code: string; worth: boolean; visiting: boolean }): string | null {
@@ -19,12 +19,10 @@ export function cannotPost(town: { code: string; worth: boolean; visiting: boole
   return null;
 }
 
-/** Why what was typed cannot be sent, or null: a name of 1 to 20 characters, a caption of up to 140 (code points). */
+/** Why what was typed cannot be sent, or null: a name of up to 20 characters (none is Anonymous), a caption of up to 140 (code points). */
 export function checkWords(name: string, caption: string): string | null {
-  const n = codePoints(name.trim());
-  if (n < 1) return t('Pick a name first.');
   // The server's own lines (server/errors.ts).
-  if (n > LIMITS.name) return t('A name is 1 to 20 characters.');
+  if (codePoints(name.trim()) > LIMITS.name) return t('A name is 1 to 20 characters.');
   if (codePoints(caption.trim()) > LIMITS.caption) return t('A caption is at most 140 characters.');
   return null;
 }
@@ -66,7 +64,7 @@ export function createPublishDialog(host: PublishHost): PublishDialog {
   );
 
   const me = host.api.me();
-  const name = el('input', { class: 'lc-forum-input', attrs: { type: 'text', id: 'lc-forum-pub-name', value: me?.name ?? '', autocomplete: 'nickname', enterkeyhint: 'next', 'data-forum': 'pub-name' } });
+  const name = el('input', { class: 'lc-forum-input', attrs: { type: 'text', id: 'lc-forum-pub-name', value: me?.name ?? '', placeholder: t('Anonymous'), autocomplete: 'nickname', enterkeyhint: 'next', 'data-forum': 'pub-name' } });
   name.value = me?.name ?? '';
   limitTo(name, LIMITS.name);
   const counter = el('small', { class: 'lc-forum-counter', attrs: { 'data-forum': 'pub-count' } });
@@ -96,7 +94,7 @@ export function createPublishDialog(host: PublishHost): PublishDialog {
     post.disabled = true;
     post.textContent = t('Posting…');
     try {
-      await host.api.setName(name.value);
+      await host.api.setName(nameOr(name.value));
       const said = caption.value.trim();
       const id = await host.api.publish({ code: town.code, caption: said, picture: picture!.full, thumb: picture!.thumb, parent: town.from });
       track('post_published', { caption: said.length > 0, built_on: town.from !== null });

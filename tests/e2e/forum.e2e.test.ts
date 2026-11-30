@@ -205,7 +205,7 @@ describe('Global Village', () => {
     expect(pageErrors(errors)).toEqual([]);
   });
 
-  test('Visit, build there, Back to my town: the player\'s own town is exactly as it was, and the forum is back on the post', async () => {
+  test('Visit, look round, Back to my town: the player\'s own town is exactly as it was, and the forum is back on the post', async () => {
     const poster = await player('', TOWN_B);
     const id = await postTown(poster.page, 'mira', 'come visit');
 
@@ -219,7 +219,7 @@ describe('Global Village', () => {
     expect(await page.isHidden('[data-ui="forum-sheet"]')).toBe(true);
     const savedDuringVisit = await page.evaluate((k) => localStorage.getItem(k), SAVE_KEY);
     expect(await worldKey(page)).not.toBe(mine);
-    await build(page);
+    await page.mouse.move(400, 300);
     await page.waitForTimeout(1200);
     // Nothing of the visit is written.
     expect(await page.evaluate((k) => localStorage.getItem(k), SAVE_KEY)).toBe(savedDuringVisit);
@@ -233,7 +233,7 @@ describe('Global Village', () => {
     expect(pageErrors(errors)).toEqual([]);
   });
 
-  test('Make a copy: a new town in My towns, the player\'s own untouched, counted once; posting it says what it was built on', async () => {
+  test('Visit and build: the town is a copy of the player\'s at once (the banner goes, My towns has it, the player\'s own untouched), counted once; posting it says what it was built on', async () => {
     const poster = await player('', TOWN_B);
     const original = await postTown(poster.page, 'mira', 'copy me');
 
@@ -242,19 +242,32 @@ describe('Global Village', () => {
     const ownId = (await keeperCurrent(page))!;
     const ownSaved = await page.evaluate((k) => localStorage.getItem(k), SAVE_KEY);
     await openPost(page, original);
-    await page.click('[data-forum="copy"]');
-    await page.waitForSelector('[data-ui="forum-sheet"]', { state: 'hidden' });
+    expect(await page.locator('[data-forum="post"] [data-forum="copy"]').count()).toBe(0);
+    expect(await page.locator('[data-forum="post"] [data-forum="visit"].lc-primary').count()).toBe(1);
+    await page.click('[data-forum="visit"]');
+    await page.waitForSelector('[data-ui="banner"]:has-text("This is mira\'s town.")');
+    // Looking is not copying.
+    await page.waitForTimeout(1200);
+    expect(await keeperCurrent(page)).toBeNull();
+    expect((await page.evaluate('window.__lc.keeper.list()')) as unknown[]).toHaveLength(1);
+    const visited = await blockCount(page);
+    // The first piece put down: the banner goes and the town is the player's, with the piece in it.
+    await build(page);
+    await page.waitForSelector('[data-ui="banner"]', { state: 'detached' });
+    await page.waitForSelector('.lc-toasts :text("mira\'s town is yours now. It is in My towns.")');
     await page.waitForFunction((own) => window.__lc && (window as unknown as { __lc: { keeper: { current: string | null } } }).__lc.keeper.current !== null && (window as unknown as { __lc: { keeper: { current: string | null } } }).__lc.keeper.current !== own, ownId, { timeout: 20_000 });
     const towns = (await page.evaluate('window.__lc.keeper.list()')) as { id: string; name: string; from?: string; code: string }[];
     expect(towns).toHaveLength(2);
     expect(towns.find((t) => t.id !== ownId)).toMatchObject({ name: "mira's town", from: original });
+    expect(await blockCount(page)).toBeGreaterThan(visited);
     expect(towns.find((t) => t.id === ownId)!.code).toBe(ownSaved);
     await expect.poll(async () => (await api('GET', `/v1/posts/${original}`)).json.copies).toBe(1);
 
-    // The same player again: still one.
+    // The same player again, by the banner's Make a copy this time: still one.
     await openPost(page, original);
-    await page.click('[data-forum="copy"]');
-    await page.waitForSelector('[data-ui="forum-sheet"]', { state: 'hidden' });
+    await page.click('[data-forum="visit"]');
+    await page.click('[data-ui="banner"] button:has-text("Make a copy")');
+    await page.waitForSelector('[data-ui="banner"]', { state: 'detached' });
     await page.waitForTimeout(1000);
     expect((await api('GET', `/v1/posts/${original}`)).json.copies).toBe(1);
 
@@ -345,7 +358,7 @@ describe('Global Village', () => {
     expect(await page.evaluate('window.__lc.world().seed')).toBe(13);
   });
 
-  test('visiting while a town is growing: the growth does not carry into the town visited, nor back; no tutorial hand and no first-visit note there', async () => {
+  test('visiting while a town is growing: the growth does not carry into the town visited; no tutorial hand and no first-visit note there; a town set growing in the visit makes it a copy', async () => {
     const poster = await player('', TOWN_B);
     const id = await postTown(poster.page, 'mira', 'look, do not grow');
     const theirs = await worldKey(poster.page);
@@ -364,18 +377,14 @@ describe('Global Village', () => {
     expect(await page.evaluate('window.__lc.ui.debug().tutorial.showing')).toBe(false);
     expect(await page.locator('[data-ui="welcome"]').isVisible()).toBe(false);
 
-    // The player sets a town growing in the town they are visiting, then goes back: their own town is
-    // the one that had been growing, whole, and nothing grows on in it.
+    // The player sets a town growing in the town they are visiting: from its first piece the town is a copy
+    // of theirs (the banner goes), and their own, the one that had been growing, is in My towns, whole.
     await page.evaluate(`(() => { const w = window.__lc.world(); const edits = []; for (let x = 2; x < 40 && edits.length < 400; x++) for (let z = 2; z < 40 && edits.length < 400; z++) edits.push({ type: 'placeFloor', cell: x | (z << 6) | (1 << 12), floor: 'path' }); window.__lc.ui.growth.start(edits); })()`);
     expect(await page.evaluate('window.__lc.ui.growth.active')).toBe(true);
-    await page.click('[data-ui="banner"] button:has-text("Back to my town")');
-    await page.waitForSelector(`[data-forum="post"][data-post="${id}"]`);
-    expect(await page.evaluate('window.__lc.ui.growth.active')).toBe(false);
-    const mine = await worldKey(page);
-    expect(mine).not.toBe(theirs);
-    expect(await blockCount(page)).toBeGreaterThan(20);
-    await page.waitForTimeout(3000);
-    expect(await worldKey(page)).toBe(mine);
+    await page.waitForSelector('[data-ui="banner"]', { state: 'detached' });
+    await page.waitForFunction('window.__lc.keeper.current !== null', null, { timeout: 20_000 });
+    expect(await worldKey(page)).not.toBe(theirs);
+    await expect.poll(async () => ((await page.evaluate('window.__lc.keeper.list()')) as { name: string; from?: string }[]).map((t) => t.from ?? null).sort()).toEqual([id, null].sort());
     expect(pageErrors(errors)).toEqual([]);
   });
 
