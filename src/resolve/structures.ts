@@ -36,6 +36,7 @@ import {
   neighbor,
   NO_CELL,
   S,
+  SIZE_Y,
   turn,
   unedge,
   type CellKey,
@@ -272,7 +273,7 @@ export function buildStructures(w: World, t: Terrain, kinds: ReadonlyMap<CellKey
       // One terrain level up or down: a path climbing a terrace.
       for (const dy of [1, -1]) {
         const y = keyY(n) + dy;
-        if (y < 0 || y > 31) continue;
+        if (y < 0 || y >= SIZE_Y) continue;
         const m = n + dy * (1 << 12);
         if (w.floors.get(m) === kind && onTerrain(m)) fu.union(i, findex.get(m)!);
       }

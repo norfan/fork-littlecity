@@ -6,7 +6,7 @@
 // the higher one. Derived and walkable. The steps take the lower cell's
 // edge slot on that side, so nothing is dressed onto them.
 
-import { columnIndex, DIR4_NAMES, inColumnBounds, key, keyX, keyY, keyZ, neighbor, NO_CELL, type CellKey, type Dir4 } from '@/core/grid';
+import { columnIndex, DIR4_NAMES, inColumnBounds, key, keyX, keyY, keyZ, neighbor, NO_CELL, SIZE_Y, type CellKey, type Dir4 } from '@/core/grid';
 import { defineRule, slot, type Candidate } from '@/resolve/engine/api';
 import type { Facts } from '@/resolve/facts/api';
 import type { StructureId } from '@/resolve/plan';
@@ -30,7 +30,7 @@ export function terrainSteps(f: Facts): TerrainStep[] {
     if (structure === undefined) continue;
     for (const d of DIRS) {
       const n = neighbor(cell, d);
-      if (n === NO_CELL || y + 1 > 31 || ground(keyX(n), keyZ(n)) !== y + 1) continue;
+      if (n === NO_CELL || y + 1 >= SIZE_Y || ground(keyX(n), keyZ(n)) !== y + 1) continue;
       const up = key(keyX(n), y + 1, keyZ(n));
       if (f.world.floors.get(up) === 'path' && f.floorAt.get(up) === structure) out.push({ cell, dir: d, structure });
     }

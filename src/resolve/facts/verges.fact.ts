@@ -1,6 +1,6 @@
 // Verges (catalogue part U): bare grass beside a street.
 
-import { DIR4, key, keyX, keyY, keyZ, SIZE_X, SIZE_Z, type CellKey, type Dir4 } from '@/core/grid';
+import { DIR4, key, keyX, keyY, keyZ, SIZE_X, SIZE_Y, SIZE_Z, type CellKey, type Dir4 } from '@/core/grid';
 import type { StructureId } from '../plan';
 import { defineFact } from './api';
 import { wildGrass } from './grass.fact';
@@ -33,7 +33,7 @@ export const verges = defineFact<Verges>('verges', (f) => {
     for (const d of DIRS) {
       const nx = x + DIR4[d]![0], nz = z + DIR4[d]![1];
       for (const ny of [y, y + 1, y - 1]) {
-        if (ny < 0 || ny > 31 || nx < 0 || nx >= SIZE_X || nz < 0 || nz >= SIZE_Z) continue;
+        if (ny < 0 || ny >= SIZE_Y || nx < 0 || nx >= SIZE_X || nz < 0 || nz >= SIZE_Z) continue;
         const n = key(nx, ny, nz);
         if (f.world.floors.get(n) !== 'path') continue;
         if (ny !== y && ny !== ground(f, nx, nz)) continue;

@@ -17,7 +17,7 @@
 //
 // Cell pieces need no run-end: their generator sees their side neighbours.
 
-import { edgeCells, keyY, neighbor, NO_CELL, type CellKey, type Dir4, type EdgeKey } from '@/core/grid';
+import { edgeCells, keyY, neighbor, NO_CELL, SIZE_Y, type CellKey, type Dir4, type EdgeKey } from '@/core/grid';
 import type { EdgeKind } from '@/core/kinds';
 import { defineRule, type Candidate } from '@/resolve/engine/api';
 import type { StructureId } from '@/resolve/plan';
@@ -40,7 +40,7 @@ function pathBeside(t: Town, cell: CellKey, d: Dir4): boolean {
   if (n === NO_CELL) return false;
   if (t.world.floors.get(n) === 'path') return true;
   const y = keyY(n);
-  return (y < 31 && t.world.floors.get(n + (1 << 12)) === 'path') || (y > 0 && t.world.floors.get(n - (1 << 12)) === 'path');
+  return (y < SIZE_Y - 1 && t.world.floors.get(n + (1 << 12)) === 'path') || (y > 0 && t.world.floors.get(n - (1 << 12)) === 'path');
 }
 
 /** The way through a cell piece standing on a path (0 = north–south, 1 = east–west), or null if it is no gate. */

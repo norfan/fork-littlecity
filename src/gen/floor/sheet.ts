@@ -4,7 +4,7 @@
 // the outline is rounded only where the REGION turns a convex corner, the
 // faces between cells are never emitted, and one ink group runs through it.
 
-import { CELL_H, columnIndex, inColumnBounds, key, keyX, keyY, keyZ, neighbor, NO_CELL, type CellKey, type Dir4 } from '@/core/grid';
+import { CELL_H, columnIndex, inColumnBounds, key, keyX, keyY, keyZ, neighbor, NO_CELL, SIZE_Y, type CellKey, type Dir4 } from '@/core/grid';
 import type { Vec3 } from '@/core/mat4';
 import type { FeatureVariant } from '@/core/vocab';
 import type { MeshBuilder } from '@/gen/mesh';
@@ -46,7 +46,7 @@ export function stepNeighbour(plan: ShapePlan, cells: ReadonlySet<CellKey>, cell
   const n = neighbor(cell, d);
   if (n === NO_CELL) return NO_CELL;
   const y = keyY(n) + dy;
-  if (y < 0 || y > 31) return NO_CELL;
+  if (y < 0 || y >= SIZE_Y) return NO_CELL;
   const m = key(keyX(n), y, keyZ(n));
   return cells.has(m) && onTerrain(plan, m) ? m : NO_CELL;
 }

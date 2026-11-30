@@ -42,7 +42,7 @@ export function emptyWorld(seed: number, terrainGen: 1 | 2 = 1): World {
 
 // ───────────────────────────────────────────────────────── questions ──
 
-/** A valid cell key inside the 48 × 32 × 48 grid. */
+/** A valid cell key inside the 48 × 64 × 48 grid (SIZE_X × SIZE_Y × SIZE_Z). */
 export function cellInGrid(cell: unknown): cell is CellKey {
   return (
     typeof cell === 'number' &&
