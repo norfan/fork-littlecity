@@ -2391,3 +2391,20 @@ entry in the guide needs its clip rendered, or `guide.test.ts`
 fails**: say so in any brief that adds a building. The port update on
 `main` is still not live. **Base the next release on
 `site/preview/almanac-clips` (`0f5cb1b0`).**
+
+**Derek, 2026-11-30: "max dig/level/raise radius shouldnt be capped
+at only 3 maybe like 5-6", and "it should be a square not a
+diamond".** Done by the orchestrator on `preview/land-brush`
+(`21042794`, on the live build `0f5cb1b0`): `BRUSH_MAX` 3 → 6 (now in
+`src/ui/actions.ts`); `brushAt` is a whole n × n square for any width
+(odd centred, even with its longer side toward the pointer's corner,
+as 2 was); the soft edge (`tapered`) is gone, so Raise and Dig move
+every column under the brush each dab. The diamond was that soft
+edge: the 3-wide brush held its corners back a dab, so one dab on flat
+ground raised a plus. Tests: the unit test rewritten (every width a
+full square), the phone and playthrough browser tests updated; unit
+and the three land browser files pass locally; the gate runs on
+GitHub. Measured on a phone-sized page with the processor slowed 4×,
+one dab on open ground: worst frame 67 to 383 ms at 3 wide, 300 to
+517 ms at 6 wide (two slow frames a dab either way, the rest at 60 a
+second). Preview at :5180; not signed off, not live.
