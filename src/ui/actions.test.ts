@@ -234,15 +234,30 @@ describe('lineCells', () => {
 });
 
 describe('the land brush (shaping the land)', () => {
-  test('the widest brush has a soft edge: corners move once they lag behind the middle, sides while level with it', async () => {
-    const { tapered } = await import('./actions');
-    const h = new Uint8Array(48 * 48).fill(1);
-    const cols: number[] = [];
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) cols.push(20 + dx + (20 + dz) * 48);
-    const first = tapered(cols, 20, 20, h, 1);
-    expect(first.length).toBe(5); // the middle and its four sides
-    for (const c of first) h[c] = 2;
-    expect(tapered(cols, 20, 20, h, 1).length).toBe(9); // now the corners follow
-    expect(tapered(cols.slice(0, 4), 20, 20, h, 1).length).toBe(4); // a narrower brush moves whole
+  test('a whole square at every width, 1 to 6 across: odd ones centred, even ones toward the corner the pointer is nearest', async () => {
+    const { brushAt, BRUSH_MAX } = await import('./actions');
+    expect(BRUSH_MAX).toBe(6);
+    const at = (px: number, pz: number): Pick => ({ kind: 'ground', cell: key(20, 1, 20), face: 'top', point: [20 + px, 1, 20 + pz] }) as unknown as Pick;
+    const span = (cols: number[]): { x: [number, number]; z: [number, number] } => {
+      const xs = cols.map((c) => c % 48), zs = cols.map((c) => Math.floor(c / 48));
+      return { x: [Math.min(...xs), Math.max(...xs)], z: [Math.min(...zs), Math.max(...zs)] };
+    };
+    for (let n = 1; n <= 6; n++) {
+      const cols = brushAt(at(0.8, 0.2), n);
+      expect(cols.length, `${n} across is ${n * n} columns, corners and all`).toBe(n * n);
+      expect(new Set(cols).size).toBe(n * n);
+      const s = span(cols);
+      expect(s.x[1] - s.x[0] + 1).toBe(n);
+      expect(s.z[1] - s.z[0] + 1).toBe(n);
+      expect(cols).toContain(20 + 20 * 48);
+    }
+    expect(span(brushAt(at(0.8, 0.2), 5))).toEqual({ x: [18, 22], z: [18, 22] });
+    // Even: the longer side lies toward the pointer's corner of the column (here +x, -z).
+    expect(span(brushAt(at(0.8, 0.2), 4))).toEqual({ x: [19, 22], z: [18, 21] });
+    expect(span(brushAt(at(0.2, 0.8), 6))).toEqual({ x: [17, 22], z: [18, 23] });
+    // Wider than the widest is the widest; at the island's edge the square is cut, not moved.
+    expect(brushAt(at(0.5, 0.5), 9).length).toBe(36);
+    const edge = { kind: 'ground', cell: key(0, 1, 0), face: 'top', point: [0.5, 1, 0.5] } as unknown as Pick;
+    expect(brushAt(edge, 5).length).toBe(9);
   });
 });

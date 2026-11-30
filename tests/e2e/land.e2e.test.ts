@@ -140,11 +140,16 @@ describe('phone: shaping the land', () => {
     await page.tap('[data-ui="length-more"]');
     await page.tap('[data-ui="length-more"]');
     expect(await debug(page, 'length')).toBe(3);
-    expect(await page.isDisabled('[data-ui="length-more"]')).toBe(true); // a brush goes no wider than 3
+    expect(await page.isDisabled('[data-ui="length-more"]')).toBe(false); // a brush goes as wide as 6
+    for (let i = 0; i < 3; i++) await page.tap('[data-ui="length-more"]');
+    expect(await debug(page, 'length')).toBe(6);
+    expect(await page.isDisabled('[data-ui="length-more"]')).toBe(true);
+    for (let i = 0; i < 3; i++) await page.tap('[data-ui="length-less"]');
+    expect(await debug(page, 'length')).toBe(3);
     const p = await top(page, 22, 22);
     await page.touchscreen.tap(p[0], p[1]);
-    // The widest brush has a soft edge: the middle and its four sides rise, the corners wait a dab.
-    await page.waitForFunction(`window.__lc.terrain().height[${22 + 22 * 48}] === 2 && window.__lc.terrain().height[${23 + 22 * 48}] === 2 && window.__lc.terrain().height[${23 + 23 * 48}] === 1`);
+    // The brush is a whole square: the middle, its four sides and its corners rise together.
+    await page.waitForFunction(`window.__lc.terrain().height[${22 + 22 * 48}] === 2 && window.__lc.terrain().height[${23 + 22 * 48}] === 2 && window.__lc.terrain().height[${23 + 23 * 48}] === 2 && window.__lc.terrain().height[${24 + 22 * 48}] === 1`);
     if (FULL) await page.waitForTimeout(400).then(() => page.screenshot({ path: path.join(SHOTS, 'land-phone-raise.png') })); // a picture for people, full run only
     await page.tap('[data-ui="undo"]');
     await page.waitForFunction('window.__lc.world().terrainEdits === undefined');
