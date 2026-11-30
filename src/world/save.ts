@@ -82,7 +82,7 @@
 // and the autosaver report storage trouble instead of failing (Focus 5).
 
 import { phrase } from '@/core/phrase';
-import { inBounds, key, keyX, keyY, keyZ, NO_CELL, edgeCells, type CellKey, type EdgeKey } from '@/core/grid';
+import { inBounds, key, keyX, keyY, keyZ, NO_CELL, edgeCells, SIZE_Y, type CellKey, type EdgeKey } from '@/core/grid';
 import { EDGE_KINDS, FLOOR_KINDS, PALETTE_SIZE, type EdgeKind, type FloorKind } from '@/core/kinds';
 import type { Block, Rot, World } from '@/core/world';
 import { isHouseStyle } from '@/style/houses';
@@ -358,7 +358,7 @@ export function deflatedVersion(w: World): 1 | 2 | 3 | 4 {
 }
 
 function cellOk(cell: number): boolean {
-  return cell >= 0 && cell < 1 << 17 && inBounds(keyX(cell), keyY(cell), keyZ(cell));
+  return cell >= 0 && cell < SIZE_Y << 12 && inBounds(keyX(cell), keyY(cell), keyZ(cell));
 }
 
 /** Never throws: a bad code comes back as { ok: false, reason }. */
