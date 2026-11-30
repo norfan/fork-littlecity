@@ -123,6 +123,14 @@ function floorCell(pick: Pick, ctx: ActionContext): CellKey {
   return pick.target;
 }
 
+/** Nothing can be put there: on top of the top level, or off the map. */
+function offGrid(pick: Pick): Plan {
+  if (pick.hit === 'block' && pick.normal[1] === 1 && keyY(pick.cell) === SIZE_Y - 1) {
+    return { tries: [], at: pick.cell, refusal: phrase('the top of the world: nothing goes higher', {}) };
+  }
+  return { tries: [], at: NO_CELL, refusal: phrase('outside the map', {}) };
+}
+
 /** A click (or tap) with the selected tray item on a picked face. */
 export function planUse(tool: ToolState, pick: Pick, ctx: ActionContext): Plan {
   const item = tool.item;
@@ -154,12 +162,12 @@ export function planUse(tool: ToolState, pick: Pick, ctx: ActionContext): Plan {
 
   if (isFloorPiece(item)) {
     const cell = floorCell(pick, ctx);
-    if (cell === NO_CELL) return { tries: [], at: NO_CELL, refusal: phrase('outside the map', {}) };
+    if (cell === NO_CELL) return offGrid(pick);
     return { tries: [{ type: 'placeFloor', cell, floor: item }], at: cell };
   }
 
   const target = pick.target;
-  if (target === NO_CELL) return { tries: [], at: NO_CELL, refusal: phrase('outside the map', {}) };
+  if (target === NO_CELL) return offGrid(pick);
 
   if (isEdgePiece(item)) {
     const side = faceZone(pick);
