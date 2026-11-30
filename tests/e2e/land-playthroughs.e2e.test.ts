@@ -38,7 +38,7 @@ async function pick(item: string): Promise<void> {
   await page.mouse.move(640, 790);
 }
 async function brush(n: number): Promise<void> {
-  for (let i = 0; i < 3; i++) if (!(await page.isDisabled('[data-ui="length-less"]'))) await page.click('[data-ui="length-less"]');
+  for (let i = 0; i < 6; i++) if (!(await page.isDisabled('[data-ui="length-less"]'))) await page.click('[data-ui="length-less"]');
   for (let i = 1; i < n; i++) await page.click('[data-ui="length-more"]');
 }
 async function look(x: number, z: number, zoom = 3): Promise<void> {
@@ -118,7 +118,8 @@ describe('six play-throughs, by hand', () => {
     await brush(3);
     for (let i = 0; i < 4; i++) await click(34, 19);
     expect(await h(34, 19)).toBe(5);
-    expect(await h(33, 18)).toBeLessThan(5); // the soft edge: the corners lag behind
+    expect(await h(33, 18)).toBe(5); // a whole square: the corners rise with the middle
+    expect(await h(32, 19)).toBeLessThan(5); // and nothing beyond it
     await pick('tower');
     await click(34, 19);
     expect(await js(`window.__lc.world().blocks.has(${34 | (19 << 6) | (5 << 12)})`)).toBe(true);
