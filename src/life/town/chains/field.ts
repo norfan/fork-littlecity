@@ -6,12 +6,17 @@
 //
 //   idle     its ball lies where the last game left it (to begin with, at
 //            the side of the court). By day (and into dusk, under the
-//            court's lamps) a game is called every so often.
-//   gather   residents choosing what to do, free, empty-handed and living
-//            within GAME.reach of it, come one by one (half of those
-//            asked) and stand at their places; children only on a school
-//            playground. The game begins once enough have come, or after
-//            GAME.gather seconds with enough; with too few they go home.
+//            court's lamps) a game is called a moment after the court is
+//            made, and again a short rest after each game.
+//   gather   the court calls the nearest free, empty-handed residents
+//            living within GAME.reach of it (out and about or at home;
+//            children only on a school playground), and anyone choosing
+//            what to do nearby may come too; they stand at their places.
+//            The game begins once all who were called have come (two are
+//            enough for most games), or after GAME.gather seconds with
+//            enough; with too few they go home.
+//            Somebody set down on a court by the Hand calls a game there
+//            at once, at any hour (not in heavy rain or snow), and plays.
 //   play     the game (src/life/field) moves them: they are in the crowd's
 //            'linger' with a field errand, and the game writes where they
 //            are, which way they face and how they are drawn, keeping
@@ -62,6 +67,10 @@ interface Venue {
   level: number;
   state: 'idle' | 'gather' | 'play';
   roster: Seat[];
+  /** Called by somebody set down on the court: played at any hour, until the game ends. */
+  asked: boolean;
+  /** When the court next calls for players while gathering. */
+  pulled: number;
   game: Game | null;
   games: number;
   /** Life time when the next game may be called, and when gathering began. */
@@ -84,6 +93,7 @@ interface Venue {
 export interface FieldChain extends Chain {
   readonly venues: readonly {
     id: number;
+    court: Court;
     state: 'idle' | 'gather' | 'play';
     game: Game | null;
     roster: readonly Person[];
@@ -124,6 +134,10 @@ export function fieldChain(): FieldChain {
   let venues: Venue[] = [];
   const meshes = new Map<BallKind, MeshData>();
   let calling = false;
+  /** People off their feet last frame (the Hand, a blast): where they land is looked at when they get up. */
+  let aloft = new Set<Person>();
+  /** When next to look for anyone headed for (or standing at) a place on a court with no game to play in. */
+  let swept = 0;
 
   const meshOf = (k: BallKind): MeshData => {
     let m = meshes.get(k);
@@ -142,6 +156,7 @@ export function fieldChain(): FieldChain {
     v.roster = [];
     v.game = null;
     v.state = 'idle';
+    v.asked = false;
     v.next = board.now + GAME.rest * (0.6 + rand(board.seed, 'field-rest', v.id, v.games) * 0.8);
     setCrowded(v, board, false);
     for (const s of seats) {
@@ -196,11 +211,94 @@ export function fieldChain(): FieldChain {
   const free = (p: Person, board: Board): boolean => !p.shutIn && !p.leaving && p.mode !== 'gone' && !p.load && !p.scuffle && !p.party && board.claimedBy(p) === null && !anywhere(p);
 
   const total = (): number => venues.reduce((n, v) => n + v.roster.length, 0);
+  /** Most of the town on the courts at once. */
+  const capOf = (board: Board): number => Math.max(GAME.minPlayers, Math.floor(board.crowd.people.length * GAME.share));
+  /** Weather a game can be played in. */
+  const fair = (board: Board): boolean => board.weather.rain < GAME.rain && board.weather.snow < GAME.rain;
+  /** Whether a court can play now: by day and dusk, or at any hour when somebody set down there called the game. */
+  const openAt = (v: Venue, time: { isDay: boolean; isDusk: boolean }, board: Board): boolean => fair(board) && (time.isDay || time.isDusk || v.asked);
+  /** Whether this person is one this court's game takes (children only on a school playground; the sport says who else). */
+  const fits = (v: Venue, p: Person, board: Board): boolean => {
+    const school = board.shape?.tags.get(v.id)?.has('school-playground') ?? false;
+    const who = v.sport.who;
+    return school ? !!p.child : !((who === 'adults' && p.child) || (who === 'children' && !p.child));
+  };
+  const gather = (v: Venue, board: Board): void => {
+    v.state = 'gather';
+    v.since = board.now;
+    v.pulled = board.now;
+    v.roster = [];
+  };
+  /** A place on the court for somebody, and the plan that takes them there; null if there is no place they can stand. */
+  const seat = (v: Venue, p: Person, board: Board): Plan | null => {
+    // The first place nobody has.
+    let i = 0;
+    while (v.roster.some((s) => s.i === i)) i++;
+    if (i >= v.sport.max) return null;
+    const [u, vv] = v.sport.spot(v.court, i, v.sport.max);
+    const [x, z] = courtPoint(v.court, u, vv);
+    const cell = key(Math.floor(x), v.level, Math.floor(z));
+    if (board.nav?.nodeAt.get(cell) === undefined || !reaches(board, p, cell)) return null;
+    const s: Seat = { p, i, x, z, arrived: false };
+    v.roster.push(s);
+    const step = board.stepAt(cell, { spot: { x, z }, face: NaN, pose: 'stand', linger: 1e6, brisk: true, tag: v.sport.tag, done: () => void (s.arrived = true) });
+    return { chain, at: 0, steps: [step], fail: () => void (v.roster = v.roster.filter((q) => q !== s)) } satisfies Plan;
+  };
+  /** Free and nobody's: not on another chain's errand, not held by one, not a raider. */
+  const callable = (p: Person, board: Board): boolean => free(p, board) && !board.busy(p) && !p.raider && p.mode !== 'thrown';
+  /**
+   * The court calls players: the nearest free residents living within reach, out and about or at home, until
+   * every place is spoken for. Called, they come (no dice: a court in sight is a game wanted).
+   */
+  const pull = (v: Venue, board: Board): void => {
+    const need = v.sport.max - v.roster.length;
+    if (need <= 0) return;
+    const at = key(v.court.rect.x0, v.level, v.court.rect.z0);
+    const near: { p: Person; d: number }[] = [];
+    for (const p of board.crowd.people) {
+      if (p.mode === 'walk' || p.mode === 'linger') {
+        // Not in the middle of an errand of somebody else's (a delivery, a lesson).
+        if (p.goal?.kind === 'errand' || p.goal?.kind === 'leave') continue;
+      } else if (p.mode !== 'home' && p.mode !== 'wait') continue;
+      if (!fits(v, p, board) || !callable(p, board)) continue;
+      const home = homeCell(board, p);
+      if (home === null || board.dist(home, at) > GAME.reach) continue;
+      near.push({ p, d: Math.abs(p.x - v.court.cx) + Math.abs(p.z - v.court.cz) + (p.mode === 'home' ? 4 : 0) });
+    }
+    near.sort((a, b) => a.d - b.d);
+    let left = need;
+    for (const { p } of near) {
+      if (left <= 0 || total() >= capOf(board)) break;
+      const plan = seat(v, p, board);
+      if (!plan) continue;
+      board.assign(p, plan);
+      left--;
+    }
+  };
+  /** Somebody just got to their feet: on a court that is not playing, they call a game there and are the first to play. */
+  const landed = (p: Person, board: Board): void => {
+    if (p.mode === 'gone' || !fair(board) || !callable(p, board)) return;
+    for (const v of venues) {
+      if (v.state === 'play' || Math.abs(p.y - v.court.y) > 1) continue;
+      const r = v.court.rect;
+      if (p.x < r.x0 - 0.5 || p.x > r.x0 + r.w + 0.5 || p.z < r.z0 - 0.5 || p.z > r.z0 + r.d + 0.5) continue;
+      if (v.state === 'idle') gather(v, board);
+      v.asked = true;
+      const plan = seat(v, p, board);
+      if (plan) board.assign(p, plan);
+      return;
+    }
+  };
 
   const startGame = (v: Venue, board: Board): void => {
     const here = v.roster.filter((s) => s.arrived).sort((a, b) => a.i - b.i);
-    // Those still on their way are let go.
-    for (const s of v.roster) if (!s.arrived && isMine(s.p, board)) board.drop(s.p);
+    // Those still on their way are let go: they turn to something else (else they would walk on to a place on
+    // the court and stand there).
+    for (const s of v.roster) {
+      if (s.arrived || !isMine(s.p, board)) continue;
+      board.drop(s.p);
+      board.crowd.rethink(s.p);
+    }
     v.roster = here;
     v.games++;
     v.game = v.sport.make(
@@ -272,7 +370,7 @@ export function fieldChain(): FieldChain {
   const chain: FieldChain = {
     id: 'field',
     get venues() {
-      return venues.map((v) => ({ id: v.id, state: v.state, game: v.game, roster: v.roster.map((s) => s.p), watchers: [...v.watchers.keys()], balls: v.game ? v.game.balls : BALL_OF[v.court.role] ? [v.idle, ...v.lying] : [] }));
+      return venues.map((v) => ({ id: v.id, court: v.court, state: v.state, game: v.game, roster: v.roster.map((s) => s.p), watchers: [...v.watchers.keys()], balls: v.game ? v.game.balls : BALL_OF[v.court.role] ? [v.idle, ...v.lying] : [] }));
     },
     call() {
       calling = true;
@@ -315,9 +413,11 @@ export function fieldChain(): FieldChain {
           level,
           state: 'idle',
           roster: [],
+          asked: false,
+          pulled: 0,
           game: null,
           games: 0,
-          next: board.now + 2 + rand(board.seed, 'field-first', s.id) * 10,
+          next: board.now + GAME.first * (0.5 + rand(board.seed, 'field-first', s.id)),
           since: 0,
           idle,
           lying: kept,
@@ -348,17 +448,36 @@ export function fieldChain(): FieldChain {
       venues = next;
     },
     step(dt, time, board) {
-      const open = (time.isDay || time.isDusk) && board.weather.rain < GAME.rain && board.weather.snow < GAME.rain;
-      const cap = Math.max(GAME.minPlayers, Math.floor(board.crowd.people.length * GAME.share));
+      const cap = capOf(board);
+      // Whoever the Hand (or a blast) set down since the last frame: on a court, they call a game.
+      if (venues.length > 0) {
+        const up: Person[] = [];
+        const now = new Set<Person>();
+        for (const p of board.crowd.people) {
+          if (p.mode === 'thrown') now.add(p);
+          else if (aloft.has(p)) up.push(p);
+        }
+        aloft = now;
+        for (const p of up) landed(p, board);
+      }
+      // Anyone still headed for a place on a court, or standing at one, who is in no game (let go while on their
+      // way, their court changed) turns to something else; tried again each second until it takes.
+      if (board.now >= swept) {
+        swept = board.now + 1;
+        for (const p of board.crowd.people) {
+          const tag = p.goal?.errand?.tag;
+          if ((tag !== 'field:play' && tag !== 'field:racket' && tag !== 'field:mallet') || p.mode === 'gone') continue;
+          if (board.plans.get(p)?.chain === chain || venues.some((v) => playing(v, p))) continue;
+          p.pose = 'stand';
+          board.crowd.rethink(p);
+        }
+      }
       for (const v of venues) {
+        const open = openAt(v, time, board);
         switch (v.state) {
           case 'idle':
             for (const b of [v.idle, ...v.lying]) stepBall(b, v.court, dt);
-            if (open && (board.now >= v.next || calling) && total() + v.sport.min <= cap) {
-              v.state = 'gather';
-              v.since = board.now;
-              v.roster = [];
-            }
+            if (open && (board.now >= v.next || calling) && total() + v.sport.min <= cap) gather(v, board);
             break;
           case 'gather': {
             for (const b of [v.idle, ...v.lying]) stepBall(b, v.court, dt);
@@ -372,8 +491,12 @@ export function fieldChain(): FieldChain {
               s.p.pose = 'stand';
             }
             const waited = board.now - v.since;
-            if (here.length >= v.sport.max || (here.length >= v.sport.min && (waited > GAME.gather || here.length === v.roster.length && waited > 8))) startGame(v, board);
+            if (here.length >= v.sport.max || (here.length >= v.sport.min && (waited > GAME.gather || (here.length === v.roster.length && waited > GAME.settle)))) startGame(v, board);
             else if (!open || waited > GAME.gather * 2) release(v, board, true);
+            else if (board.now >= v.pulled) {
+              v.pulled = board.now + 1;
+              pull(v, board);
+            }
             break;
           }
           case 'play': {
@@ -410,24 +533,12 @@ export function fieldChain(): FieldChain {
       const home = homeCell(board, p);
       if (home === null) return null;
       for (const v of venues) {
-        if (v.state !== 'gather' || v.roster.length >= v.sport.max) continue;
-        const who = v.sport.who;
-        const school = board.shape?.tags.get(v.id)?.has('school-playground') ?? false;
-        if (school ? !p.child : (who === 'adults' && p.child) || (who === 'children' && !p.child)) continue;
+        if (v.state !== 'gather' || v.roster.length >= v.sport.max || !fits(v, p, board)) continue;
         const cell0 = key(v.court.rect.x0, v.level, v.court.rect.z0);
         if (board.dist(home, cell0) > GAME.reach || !reaches(board, p, cell0)) continue;
         if (rand(p.seed, 'field-join', p.trips, v.id) >= GAME.join) continue;
-        // The first place nobody has.
-        let i = 0;
-        while (v.roster.some((s) => s.i === i)) i++;
-        const [u, vv] = v.sport.spot(v.court, i, v.sport.max);
-        const [x, z] = courtPoint(v.court, u, vv);
-        const cell = key(Math.floor(x), v.level, Math.floor(z));
-        if (board.nav?.nodeAt.get(cell) === undefined) continue;
-        const seat: Seat = { p, i, x, z, arrived: false };
-        v.roster.push(seat);
-        const step = board.stepAt(cell, { spot: { x, z }, face: NaN, pose: 'stand', linger: 1e6, brisk: true, tag: v.sport.tag, done: () => void (seat.arrived = true) });
-        return { chain, at: 0, steps: [step], fail: () => void (v.roster = v.roster.filter((s) => s !== seat)) } satisfies Plan;
+        const plan = seat(v, p, board);
+        if (plan) return plan;
       }
       // Watchers: passers-by stop at the edge of a game for a while.
       if (!time.isDay && !time.isDusk) return null;
@@ -455,6 +566,8 @@ export function fieldChain(): FieldChain {
       return null;
     },
     dispose(board) {
+      aloft = new Set();
+      swept = 0;
       for (const v of venues) {
         for (const h of v.drawn) h?.release();
         v.drawn = [];

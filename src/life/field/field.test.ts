@@ -1,7 +1,8 @@
 // The playing field in a living town, stepped with fixed time steps:
 // residents come to a court and play, the game ends and everyone leaves,
 // editing the court mid-game ends it at once, and nobody leaves the walking
-// graph on the way there or back.
+// graph on the way there or back. A new court is played on within moments,
+// and people set down on a court by the Hand play there, even at night.
 
 import { describe, expect, test } from 'vitest';
 import { applyEdit } from '@/world/world';
@@ -42,10 +43,11 @@ describe('a basketball court in a town', () => {
     expect(most).toBeGreaterThanOrEqual(4);
     expect(baskets).toBeGreaterThanOrEqual(1);
     expect(ended, 'the game ended').toBeGreaterThan(started);
-    // Afterwards everybody has somewhere else to be: nobody is left standing on the court.
+    // Afterwards everybody has somewhere else to be: nobody is left standing on the court (but those called to the next game).
     for (let i = 0; i < 30 * 30; i++) t.step(c.tick(1 / 30), c.time);
-    const left = t.crowd.people.filter((p) => p.mode === 'linger' && p.goal?.errand?.tag?.startsWith('field:') && p.goal.errand.tag !== 'field:watch');
-    expect(left.map((p) => p.id)).toEqual([]);
+    const next = field.venues[0]!.roster;
+    const left = t.crowd.people.filter((p) => p.mode === 'linger' && p.goal?.errand?.tag?.startsWith('field:') && p.goal.errand.tag !== 'field:watch' && !next.includes(p));
+    expect(left.map((p) => `${p.id} ${p.goal?.errand?.tag} ${field.venues[0]!.state}`)).toEqual([]);
   }, 120_000);
 
   test('editing the court mid-game ends the game at once, tidily', () => {
@@ -66,5 +68,44 @@ describe('a basketball court in a town', () => {
     // The players walk off: none of them is still being moved by a game.
     for (let i = 0; i < 30 * 3; i++) t.step(c.tick(1 / 30), c.time);
     for (const p of players) expect(p.goal?.errand?.tag === 'field:play' && p.mode === 'linger').toBe(false);
+  }, 120_000);
+
+  test('a court is played on soon without being asked, and again soon after each game', () => {
+    const { t, c, field } = start(town);
+    const starts: number[] = [];
+    let was = 'idle';
+    for (let i = 0; i < 30 * 400; i++) {
+      t.step(c.tick(1 / 30), c.time);
+      const v = field.venues[0]!;
+      if (v.state === 'play' && was !== 'play') starts.push(i / 30);
+      was = v.state;
+    }
+    expect(starts[0], 'the first game began within half a minute').toBeLessThan(30);
+    expect(starts.length, 'games follow one another').toBeGreaterThanOrEqual(2);
+  }, 120_000);
+
+  test('two people set down on the court at night play a game there', () => {
+    const { t, c, field } = start(town);
+    // Let the town get going, then night falls and the court is idle.
+    for (let i = 0; i < 30 * 5; i++) t.step(c.tick(1 / 30), c.time);
+    c.hold('night');
+    const out = t.crowd.people.filter((p) => p.visible && (p.mode === 'walk' || p.mode === 'linger') && !p.load && t.board.claimedBy(p) === null).slice(0, 2);
+    expect(out.length).toBe(2);
+    const court = field.venues[0]!.court;
+    for (const [n, p] of out.entries()) {
+      expect(t.crowd.upend(p)).toBe(true);
+      p.x = court.cx + (n - 0.5) * 0.6;
+      p.z = court.cz;
+      p.y = court.y;
+    }
+    t.step(c.tick(1 / 30), c.time);
+    for (const p of out) t.crowd.settle(p, t.crowd.nearestNode(p.x, p.y, p.z));
+    let played: readonly unknown[] = [];
+    for (let i = 0; i < 30 * 40 && !played.length; i++) {
+      t.step(c.tick(1 / 30), c.time);
+      const v = field.venues[0]!;
+      if (v.state === 'play') played = v.roster;
+    }
+    for (const p of out) expect(played, 'both set down are playing').toContain(p);
   }, 120_000);
 });

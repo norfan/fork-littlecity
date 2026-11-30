@@ -45,15 +45,18 @@ export const GAME = defineStyle(
     /** How long a game runs, seconds (a few minutes), and the pause before the next on the same court. */
     length: 150,
     lengthVary: 60,
-    rest: 40,
-    /** How far a player will come to a game (cells from home), and the share of free people who will. */
+    rest: 15,
+    /** About how long after a court is made its first game is called, seconds (a new court is played on at once). */
+    first: 2,
+    /** How far a player will come to a game (cells from home), and the share of free passers-by who join on their own (those the court calls all come). */
     reach: 18,
-    join: 0.5,
+    join: 0.7,
     /** Most of the town on the courts at once: this share of the residents (never fewer than minPlayers). */
     share: 0.3,
     minPlayers: 6,
-    /** Seconds to wait for players to arrive before starting with whoever has. */
-    gather: 45,
+    /** Seconds to wait for players to arrive before starting with whoever has; once all who were called are there, this long and play begins. */
+    gather: 12,
+    settle: 2,
     /** Running speed on court, cells per second (a grown-up; children a little less). */
     run: 1.3,
     jog: 0.7,

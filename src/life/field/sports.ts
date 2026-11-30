@@ -9,7 +9,7 @@ import { bowls, croquet, race } from './lawn';
 import type { Athlete, Game } from './kit';
 
 export interface Sport {
-  /** Fewest and most players. */
+  /** Fewest and most players (two are enough for one on one). */
   min: number;
   max: number;
   /** The errand tag players wear (the racket and the mallet are drawn from it). */
@@ -31,7 +31,7 @@ function lines(c: Court, i: number, n: number, back = 0.45): [number, number] {
 
 export const SPORTS: Partial<Record<FieldRole, Sport>> = {
   'basketball-court': {
-    min: 4,
+    min: 2,
     max: 6,
     tag: 'field:play',
     who: 'all',
@@ -48,7 +48,7 @@ export const SPORTS: Partial<Record<FieldRole, Sport>> = {
     spot: (c, i) => [(i % 2 === 0 ? -1 : 1) * (i < 2 ? c.hl - 0.1 : c.hl * 0.35), i < 2 ? 0.1 : -0.2],
   },
   'football-pitch': {
-    min: 4,
+    min: 2,
     max: 8,
     tag: 'field:play',
     who: 'all',
@@ -88,7 +88,7 @@ export const SPORTS: Partial<Record<FieldRole, Sport>> = {
     spot: (c, i) => [-c.hl + 0.2 + i * 0.2, 0],
   },
   'kickabout-green': {
-    min: 3,
+    min: 2,
     max: 6,
     tag: 'field:play',
     who: 'children',

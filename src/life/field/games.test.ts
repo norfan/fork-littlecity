@@ -189,3 +189,19 @@ describe('basketball', () => {
     expect(b.game.score).toEqual(a.game.score);
   });
 });
+
+describe('one on one (two who came are enough for a game)', () => {
+  for (const [name, make, court] of [
+    ['football on a pitch', football, courtFor('football-pitch', 6, 4, 'grass')],
+    ['a kickabout on a green', football, courtFor('kickabout-green', 3, 2, 'grass')],
+    ['basketball', basketball, courtFor('basketball-court', 4, 3)],
+  ] as const) {
+    test(name, () => {
+      const g = make(court, athletes(court, 2), { seed: 5, length: 90 });
+      const r = run(g, 180);
+      expect(r.problems).toEqual([]);
+      expect(r.kinds.get('shot') ?? 0).toBeGreaterThanOrEqual(2);
+      expect(g.phase).toBe('over');
+    });
+  }
+});
