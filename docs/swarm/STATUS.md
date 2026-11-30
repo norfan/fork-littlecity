@@ -2449,3 +2449,22 @@ the forum button, the feed, a post, Visit and Back work with no page
 errors. The forum server's codec equals the build's (`3af3b07af64c`).
 **Base the next release on `main` (`c2de39c2` or later).** Not in it:
 fly mode on touch screens (`feat/fly-touch`, not merged).
+
+**2026-11-30, ~14:45 PST: live is the build from `c79077ba`** (bundle
+`app-CZrUEwVj.js`), Derek: "this is fire i like it. merge and deploy".
+`main` as it was (`ffa6ec9b`, live `c2de39c2` + run log) plus the
+Spring Festival for Chinese speakers (`src/style/festival-style.ts`:
+`zh` gets it, `?festival=spring|midwinter` holds one): the same D35
+props drawn as red lanterns under the eaves and across streets and
+squares, couplets + upside-down 福 + a firecracker string on the doors,
+a lantern tree on the main square (`src/parts/props/spring-festival.ts`,
+through a wrapper on the parts registry in `src/gen/discover.ts`), and
+firecrackers going off by the doors (`src/life/seasons/firecrackers.ts`,
+`puff/paper`). Towns and saves are unchanged. The Almanac's festival
+picture for Chinese is `public/guide/spring/festival.webp`. The
+festival's season icon is now a red lantern in every language. Gate on
+GitHub green on `c79077ba`; after publishing: home, /zh/, the sitemap
+and the new picture answer 200, the analytics key and the forum address
+are in the build, and littlecity.io itself in Chinese at the festival
+shows the lanterns with no page errors. **Base the next release on
+`main` (`c79077ba` or later).**
