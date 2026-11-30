@@ -274,6 +274,8 @@ export interface WeatherState {
 /** The weather for one town. Deterministic: the same seed and the same steps give the same weather. */
 export function createWeather(seed: number): WeatherState {
   let holding: WeatherHold = 'auto';
+  /** Seconds left of a hand-picked change coming in at once. */
+  let rush = 0;
   let k = 0;
   let kind: WeatherKind = 'clear';
   // The first spell is clear, so a town opens on the day it always did.
@@ -317,14 +319,17 @@ export function createWeather(seed: number): WeatherState {
       const t = targetOf(current(), strength());
       // Moving the season by hand hurries what lies on the ground (and the sky with it), so a winter
       // chosen on the slider snows in in a few seconds rather than a minute.
-      const fast = 1 + 14 * state.hurry;
-      const rate = (dt * Math.min(fast, 4)) / Math.max(0.1, WEATHER.ease);
+      // Weather picked by hand: the sky turns in a second or two, and what lies on the ground follows quickly.
+      const rushing = rush > 0;
+      rush = Math.max(0, rush - dt);
+      const fast = Math.max(1 + 14 * state.hurry, rushing ? WEATHER.rushGround : 1);
+      const rate = rushing ? dt / Math.max(0.05, WEATHER.rushEase) : (dt * Math.min(fast, 4)) / Math.max(0.1, WEATHER.ease);
       precip = approach(precip, t.precip, rate);
       const share = snowShare(season);
       s.rain = precip * (1 - share);
       s.snow = precip * share;
       s.cloud = approach(s.cloud, t.cloud, rate);
-      s.fog = approach(s.fog, t.fog * morning(time), rate * 0.5);
+      s.fog = approach(s.fog, t.fog * morning(time), rushing ? rate : rate * 0.5);
       s.gust = approach(s.gust, t.gust, rate);
       s.kind = current();
       // What falls stays: snow builds where it is cold enough; rain soaks.
@@ -340,6 +345,7 @@ export function createWeather(seed: number): WeatherState {
       s.flash = current() === 'storm' ? flashAt(seed, seconds, precip) : 0;
     },
     hold(mode: WeatherHold, seconds: number, season: SeasonSignal) {
+      if (mode !== holding) rush = WEATHER.rushFor;
       holding = mode;
       if (mode === 'auto') next(seconds, season);
     },

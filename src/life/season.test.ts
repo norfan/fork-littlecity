@@ -151,17 +151,31 @@ describe('the year', () => {
     expect(s.weather.cover).toBe(0);
   });
 
-  test('snow builds up gradually and nothing jumps', () => {
+  test('snow picked by hand covers the town in a few seconds, smoothly, and nothing jumps', () => {
     const s = createSignals(9);
     s.holdWeather('snow');
     let last = s.weather.cover;
     for (let i = 0; i < 1200; i++) {
       s.advance(0.1);
-      expect(s.weather.cover - last).toBeLessThan(0.01);
+      expect(s.weather.cover - last).toBeLessThan(0.04);
       expect(s.weather.cover).toBeGreaterThanOrEqual(last);
       last = s.weather.cover;
+      if (i === 59) expect(s.weather.cover, 'covered after six seconds').toBeGreaterThan(0.6);
     }
     expect(last).toBeGreaterThan(0.6);
+  });
+
+  test('weather picked by hand: the sky changes within two seconds, and back again', () => {
+    const s = createSignals(9);
+    s.holdSeason('summer');
+    for (let i = 0; i < 50; i++) s.advance(0.1);
+    s.holdWeather('rain');
+    for (let i = 0; i < 20; i++) s.advance(0.1);
+    expect(s.weather.rain).toBeGreaterThan(0.5);
+    expect(s.weather.cloud).toBeGreaterThan(0.5);
+    s.holdWeather('clear');
+    for (let i = 0; i < 20; i++) s.advance(0.1);
+    expect(s.weather.rain).toBe(0);
   });
 
   test('settleWeather brings a held kind in at once', () => {

@@ -59,6 +59,14 @@ export const WEATHER = defineStyle(
     jitter: 0.45,
     /** Seconds for the falling rain or snow, cloud and fog to ease fully in or out. */
     ease: 18,
+    /**
+     * Weather picked by hand comes at once: for `rushFor` seconds after, the sky changes fully in `rushEase`
+     * seconds, and snow settles, melts, soaks and dries `rushGround` times as fast (a snowfall picked in winter
+     * covers the town in a few seconds).
+     */
+    rushFor: 6,
+    rushEase: 1.2,
+    rushGround: 20,
     /** Seconds of steady snow (at full strength) to cover everything. */
     settle: 70,
     /** Seconds for a full cover of snow to melt once it is warm. */
@@ -77,6 +85,9 @@ export const WEATHER = defineStyle(
     spell: [20, 600, 5],
     jitter: [0, 0.9, 0.05],
     ease: [2, 60, 1],
+    rushFor: [1, 20, 0.5],
+    rushEase: [0.2, 6, 0.1],
+    rushGround: [1, 60, 1],
     settle: [5, 300, 5],
     melt: [5, 400, 5],
     soak: [2, 120, 1],
