@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { CELL_H, key, NO_CELL } from '@/core/grid';
+import { CELL_H, key, NO_CELL, SIZE_Y } from '@/core/grid';
 import { flatTerrain, TownBuilder } from '@/scenario';
 import { emptyWorld } from '@/world/world';
 import { pickCell } from './pick';
 
 const terrain = flatTerrain(1);
 const town = new TownBuilder(emptyWorld(1), terrain).house(10, 10, { floors: 2 }).world;
-const down = (x: number, z: number) => ({ origin: [x, 50, z] as const, dir: [0, -1, 0] as const });
+const down = (x: number, z: number) => ({ origin: [x, SIZE_Y * CELL_H + 5, z] as const, dir: [0, -1, 0] as const });
 
 describe('pickCell', () => {
   test('straight down onto grass targets the cell above the ground', () => {
@@ -36,7 +36,7 @@ describe('pickCell', () => {
     expect(pickCell({ origin: [-10, 5, -10], dir: [0, 1, 0] }, town, terrain)).toBeNull();
     expect(pickCell({ origin: [100, 50, 100], dir: [0, -1, 0] }, town, terrain)).toBeNull();
     let w = new TownBuilder(emptyWorld(1), terrain);
-    w = w.stack('pillar', 5, 5, { floors: 31 });
-    expect(pickCell(down(5.5, 5.5), w.world, terrain)).toMatchObject({ hit: 'block', cell: key(5, 31, 5), target: NO_CELL });
+    w = w.stack('pillar', 5, 5, { floors: SIZE_Y - 1 });
+    expect(pickCell(down(5.5, 5.5), w.world, terrain)).toMatchObject({ hit: 'block', cell: key(5, SIZE_Y - 1, 5), target: NO_CELL });
   });
 });

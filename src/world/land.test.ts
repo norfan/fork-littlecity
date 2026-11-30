@@ -2,7 +2,7 @@
 // plus carrying. The property tests are in land.property.test.ts.
 
 import { describe, expect, test } from 'vitest';
-import { columnIndex, edgeKey, key } from '@/core/grid';
+import { columnIndex, edgeKey, key, SIZE_Y } from '@/core/grid';
 import type { Edit, Terrain, World } from '@/core/world';
 import { MAT } from '@/core/world';
 import { flatTerrain, TerrainBuilder } from '@/scenario';
@@ -149,7 +149,7 @@ describe('carrying', () => {
   });
   test('refused: past the top of the world', () => {
     let w = w0;
-    for (let y = 1; y < 32; y++) w = place(w, 'marble', 10, y, 10);
+    for (let y = 1; y < SIZE_Y; y++) w = place(w, 'marble', 10, y, 10);
     expect(canApply(w, flat, up(c(10, 10)))).toEqual({ ok: false, reason: 'it would push something past the top of the world' });
   });
   test('refused: into something that is not moving', () => {

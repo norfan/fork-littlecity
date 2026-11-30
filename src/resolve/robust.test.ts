@@ -3,7 +3,7 @@
 // every fact must still compute, without throwing.
 
 import { describe, expect, test } from 'vitest';
-import { edgeKey, key } from '@/core/grid';
+import { edgeKey, key, SIZE_Y } from '@/core/grid';
 import type { Block, World } from '@/core/world';
 import { flatTerrain } from '@/scenario';
 import { decodeTown, encodeTown } from '@/world/save';
@@ -17,7 +17,7 @@ describe('odd worlds resolve', () => {
     const blocks = new Map<number, Block>([
       [key(10, 0, 10), b('house', 1)], // inside the terrain
       [key(10, 5, 10), b('auto', 2)], // floating
-      [key(0, 31, 0), b('auto', 3)], // top corner of the map
+      [key(0, SIZE_Y - 1, 0), b('auto', 3)], // top corner of the map
       [key(47, 0, 47), b('arch', 4)],
       [key(20, 1, 20), b('stairs', 5, 1)],
       [key(20, 2, 20), b('stairs', 6, 1)],
@@ -25,7 +25,7 @@ describe('odd worlds resolve', () => {
       [key(5, 1, 5), b('windmill', 8)],
       [key(5, 2, 5), b('house', 9)],
     ]);
-    for (let y = 1; y < 32; y++) blocks.set(key(30, y, 30), b('auto', 10 + y));
+    for (let y = 1; y < SIZE_Y; y++) blocks.set(key(30, y, 30), b('auto', 10 + y));
     const world: World = {
       version: 1,
       seed: 1,
@@ -38,14 +38,14 @@ describe('odd worlds resolve', () => {
       ]),
       edges: new Map([
         [edgeKey(12, 9, 12, 'E'), 'wall'],
-        [edgeKey(46, 31, 46, 'S'), 'fence'],
+        [edgeKey(46, SIZE_Y - 1, 46, 'S'), 'fence'],
       ]),
     };
     const back = decodeTown(encodeTown(world));
     expect(back.ok).toBe(true);
     const shape = resolveShape(back.ok ? back.world : world, t);
-    expect(shape.kinds.get(key(30, 31, 30))).toBe('tower'); // a 31-tall free run, far from the sea
-    expect(shape.kinds.get(key(0, 31, 0))).toBe('house');
+    expect(shape.kinds.get(key(30, SIZE_Y - 1, 30))).toBe('tower'); // a free run to the top, far from the sea
+    expect(shape.kinds.get(key(0, SIZE_Y - 1, 0))).toBe('house');
     for (const fact of allFacts()) expect(() => fact(shape.facts), fact.factName).not.toThrow();
     expect(() => resolveTown(world, t)).not.toThrow();
   });

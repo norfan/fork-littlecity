@@ -1,7 +1,7 @@
 // S1–S4 (design section 9): every worked example, as arrangement → expected supports.
 
 import { describe, expect, test } from 'vitest';
-import { E, key, S, W } from '@/core/grid';
+import { E, key, S, SIZE_Y, W } from '@/core/grid';
 import type { Terrain } from '@/core/world';
 import { flatTerrain, TerrainBuilder, TownBuilder } from '@/scenario';
 import { emptyWorld } from '@/world/world';
@@ -115,10 +115,10 @@ describe('supports at world limits (Review Focus 3)', () => {
     const { list } = supports((b) => b.house(10, 10, { floors: 30 }).erase(10, 1, 10));
     expect(list).toEqual([{ type: 'pillar', carries: key(10, 2, 10), bottomY: 1 }]);
     const top = supports((b) => {
-      b.house(10, 10, { floors: 31 });
-      for (let y = 1; y < 31; y++) b.erase(10, y, 10);
+      b.house(10, 10, { floors: SIZE_Y - 1 });
+      for (let y = 1; y < SIZE_Y - 1; y++) b.erase(10, y, 10);
     });
-    expect(top.list).toEqual([{ type: 'pillar', carries: key(10, 31, 10), bottomY: 1 }]);
+    expect(top.list).toEqual([{ type: 'pillar', carries: key(10, SIZE_Y - 1, 10), bottomY: 1 }]);
   });
 
   test('blocks on the map border and over deep water resolve', () => {
