@@ -2426,3 +2426,26 @@ Told to Derek and accepted with the sign-off: repeated dabs no longer
 round a mound (stepped plateaus at every width); a six-wide dab's
 worst frame on a phone-sized page slowed 4× is 300 to 517 ms against
 67 to 383 at three wide.
+
+**2026-11-30, ~13:10 PST: live is the build from `c2de39c2`** (bundle
+`app-C7hSEqLl.js`), published by the Global Village chat after Derek
+said "merge and deploy" and then "bring 1 live as well" (the port
+update with it). It is `main` as it was (`e834832a`: the land brush
+release `21042794` plus the port update, bikes, market talk and the
+shipyard, never live before) merged with the release `c82996f0`:
+Global Village, the town forum, switched on at
+`https://towns.littlecity.io` (Fly.io, Tokyo); a post's one main
+button is Visit and the first change made in a town being visited
+makes it the player's copy; a nameless post or comment is Anonymous
+(nine languages); 43 showcase towns built in code (`server/showcase*.ts`,
+`npm run forum:showcase`) posted under varied authors with likes and
+comments ranked by a judge agent. Gate on GitHub green on that exact
+commit (branch `preview/global-village-everything`). Pushed to `main`
+(fast-forward). Checked after: gh-pages said `21042794` right before;
+the home page, /guide/, /about/, /zh/, /guide/port/, /guide/shipyard/
+and the sitemap answer 200; the analytics key and the forum address
+are in the build; on littlecity.io itself (desktop and phone sizes)
+the forum button, the feed, a post, Visit and Back work with no page
+errors. The forum server's codec equals the build's (`3af3b07af64c`).
+**Base the next release on `main` (`c2de39c2` or later).** Not in it:
+fly mode on touch screens (`feat/fly-touch`, not merged).
