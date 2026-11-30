@@ -2408,3 +2408,21 @@ GitHub. Measured on a phone-sized page with the processor slowed 4×,
 one dab on open ground: worst frame 67 to 383 ms at 3 wide, 300 to
 517 ms at 6 wide (two slow frames a dab either way, the rest at 60 a
 second). Preview at :5180; not signed off, not live.
+
+**2026-11-30, 01:19 PST: live is the build from `21042794`** (bundle
+`app-CMY2DBjt.js`), published by the orchestrator after Derek tried
+the preview and said "looks good. merge and deploy". It is the
+previous live build `0f5cb1b0` (Almanac clips) plus the land brush up
+to six columns across and a whole square (no soft edge). Branch
+`preview/land-brush` on yaoderek/littlecity.io; gate 46387560493
+green on that exact commit (unit 2,550, browser 152, two on a retry).
+Checked after: gh-pages still said `0f5cb1b0` right before; the home
+page, the bundle, /guide/, /about/, /zh/ and the sitemap answer 200;
+the analytics key and the 152 clip files are in the build. Merged
+into `main` (no conflicts; typecheck and the brush and translation
+tests pass there). The port update on `main` is still not live.
+**Base the next release on `site/preview/land-brush` (`21042794`).**
+Told to Derek and accepted with the sign-off: repeated dabs no longer
+round a mound (stepped plateaus at every width); a six-wide dab's
+worst frame on a phone-sized page slowed 4× is 300 to 517 ms against
+67 to 383 at three wide.
