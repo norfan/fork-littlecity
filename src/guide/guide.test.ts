@@ -91,7 +91,8 @@ describe('the list', () => {
 
 describe('the pictures', () => {
   const dir = path.resolve(__dirname, '../../public/guide');
-  const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => !f.startsWith('.') && f !== 'clips') : [];
+  // clips/: the buildings' clips (below); spring/: the festival's Spring Festival picture (src/ui/guide.ts).
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => !f.startsWith('.') && f !== 'clips' && f !== 'spring') : [];
 
   test('every entry has its picture, small enough to load quickly', () => {
     let total = 0;
@@ -105,6 +106,10 @@ describe('the pictures', () => {
     // Pictures load lazily as the guide scrolls, so the whole set's size is not paid on opening the
     // game. The cap was 1.5 MB at 47 entries; raised as the discovery rounds added buildings.
     expect(total).toBeLessThan(4_000_000);
+  });
+
+  test('the festival has its Spring Festival picture, and nothing else is in spring/', () => {
+    expect(fs.readdirSync(path.join(dir, 'spring')).filter((f) => !f.startsWith('.'))).toEqual(['festival.webp']);
   });
 
   test('no picture is left over from an entry that is gone', () => {

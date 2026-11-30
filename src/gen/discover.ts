@@ -14,6 +14,7 @@ import {
   type PartRegistry,
 } from './api';
 import { withDamage } from './damage/damage';
+import { withFestivalStyle } from '@/parts/props/spring-festival';
 import { fallbackGenerator, fallbackPart } from './fallback';
 
 const genModules = import.meta.glob('/src/gen/**/*.gen.ts', { eager: true });
@@ -29,10 +30,11 @@ export function collectGenerators(modules: Record<string, unknown>): GeneratorRe
   ));
 }
 export function collectParts(modules: Record<string, unknown>): PartRegistry {
-  return createPartRegistry(
+  // The festival's props are drawn in the page's festival style (the Spring Festival for Chinese speakers).
+  return withFestivalStyle(createPartRegistry(
     collectExports(modules, isPart).map((p) => p.item),
     fallbackPart,
-  );
+  ));
 }
 
 let generators: GeneratorRegistry | null = null;

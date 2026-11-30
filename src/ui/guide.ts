@@ -23,6 +23,7 @@ import { el, iconButton } from './dom';
 import { createClipPlayer } from './guide-clips';
 import { icon } from './icons';
 import './guide.css';
+import { festivalStyle } from '@/style/festival-style';
 
 /** A swipe down this far (CSS px) on the phone sheet closes it; a short flick closes it too. */
 const SWIPE_CLOSE_PX = 90;
@@ -61,6 +62,9 @@ export interface Guide {
 
 /** Where an entry's picture is, under the site's base path (the game is published under /littlecity/). */
 export function pictureUrl(id: string): string {
+  // The festival has a second picture for the Spring Festival (src/style/festival-style.ts), in its own folder
+  // so `npm run guide` never takes it for an old entry's.
+  if (id === 'festival' && festivalStyle() === 'spring') return `${import.meta.env.BASE_URL}guide/spring/festival.webp`;
   return `${import.meta.env.BASE_URL}guide/${id}.webp`;
 }
 

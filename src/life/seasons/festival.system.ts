@@ -12,10 +12,12 @@ import { rand } from '@/core/rand';
 import type { PropType } from '@/core/vocab';
 import type { DressingPlan, Prop } from '@/resolve/plan';
 import { MOTION } from '@/style/animation';
-import { defineSystem, type InstanceHandle } from '../api';
+import { festivalStyle } from '@/style/festival-style';
+import { defineSystem, type InstanceHandle, type LifeStage } from '../api';
 import { canGlow, glowOf, litParam } from '../dusk/glow';
 import { clamp01, easeIn, pop } from '../motion/ease';
 import { seasonOf, weatherOf } from '../season';
+import { burst, nextBurst } from './firecrackers';
 
 export const FESTIVAL_TYPES: ReadonlySet<PropType> = new Set<PropType>(['festival-lights', 'wreath', 'festival-tree', 'snowman']);
 /** Seconds a thing takes to go up or come down. */
@@ -40,11 +42,18 @@ interface Item {
   scale: number;
   phase: number;
   bright: number;
+  /** A door's decoration (a wreath, or at the Spring Festival couplets and firecrackers): its stoop. */
+  door: { steps: number } | null;
 }
 interface State {
   items: Item[];
   dressing: DressingPlan | null;
   m: Mat4;
+  /** The Spring Festival's firecrackers: seconds to the next burst, and how many there have been. */
+  stage: LifeStage | null;
+  seed: number;
+  wait: number;
+  bursts: number;
 }
 
 /** When a prop goes up, 0 to 1 through the festival's rise: by house (its column), the tree first. Pure. */
@@ -59,12 +68,14 @@ export default defineSystem<State>({
   id: 'seasons.festival',
   order: 21,
   create() {
-    return { items: [], dressing: null, m: new Array<number>(16).fill(0) };
+    return { items: [], dressing: null, m: new Array<number>(16).fill(0), stage: null, seed: 0, wait: 0, bursts: 0 };
   },
   sync(state, next, _prev, ctx) {
     const dressing = next.dressing;
     if (!dressing || dressing === state.dressing) return;
     state.dressing = dressing;
+    state.stage = ctx.stage;
+    state.seed = ctx.seed;
     const was = new Map(state.items.map((i) => [i.id, i]));
     // Which house each thing hangs on (eave strings and wreaths hang from sockets of their house).
     const owner = new Map<string, string>();
@@ -86,6 +97,7 @@ export default defineSystem<State>({
         scale: NaN,
         phase: rand(ctx.seed, 'festival', p.id, 'phase'),
         bright: p.type === 'festival-lights' ? 0.9 : 1,
+        door: p.type === 'wreath' ? { steps: Number((p.params as { steps?: number } | undefined)?.steps ?? 0) } : null,
       };
       state.items.push(item);
     }
@@ -105,6 +117,8 @@ export default defineSystem<State>({
     const glow = glowOf(signals.time);
     const lit = canGlow(glow);
     const seconds = signals.time.seconds;
+    const spring = festivalStyle() === 'spring';
+    if (spring && f > 0.95) firecrackers(state, dt, lit);
     for (const it of state.items) {
       it.want = (it.snow ? cover > 0.65 : f > it.at) ? 1 : 0;
       if (it.shown !== it.want) {
@@ -123,7 +137,8 @@ export default defineSystem<State>({
       let a = 0;
       if (lit) {
         const tick = Math.floor(seconds * MOTION.poseFps * 0.5 + it.phase * 7);
-        const twinkle = 0.82 + 0.18 * rand(0, 'twinkle', it.id, tick);
+        // (Lanterns burn steady; only a candle's flicker.)
+        const twinkle = spring ? 0.94 + 0.06 * rand(0, 'twinkle', it.id, tick) : 0.82 + 0.18 * rand(0, 'twinkle', it.id, tick);
         a = litParam(it.bright * twinkle * Math.min(1, it.shown * 1.5), glow);
       }
       if (a !== it.param) {
@@ -133,6 +148,18 @@ export default defineSystem<State>({
     }
   },
 });
+
+/** At the Spring Festival: a string of firecrackers goes off by one door or another every second or two (after dark; by day less often). */
+function firecrackers(state: State, dt: number, dark: boolean): void {
+  state.wait -= dt;
+  if (state.wait > 0 || !state.stage) return;
+  state.wait = nextBurst(state.seed, state.bursts, dark);
+  const doors = state.items.filter((it) => it.door && it.handle && it.shown >= 1);
+  if (doors.length === 0) return;
+  const n = state.bursts++;
+  const it = doors[Math.floor(rand(state.seed, 'firecracker-door', n) * doors.length)]!;
+  burst(state.stage, it.handle!.base, it.door!.steps, rand(state.seed, 'firecracker', n) * 1e9);
+}
 
 /** Sets an item's matrix (or hides it) for how far up it is. */
 function place(it: Item, m: Mat4): void {

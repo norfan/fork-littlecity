@@ -441,13 +441,14 @@ const DRAWINGS: Record<string, string> = {
     [0, 60, 120]
       .map((a) => `<path transform="rotate(${a} 24 24)" d="M24 8.4 L24 39.6 M19.8 11.6 L24 15.4 L28.2 11.6 M19.8 36.4 L24 32.6 L28.2 36.4"/>`)
       .join(''),
-  // The midwinter festival: a little fir with coloured lights and a star.
+  // The festival: a red lantern with gold caps and a tassel.
   'season-festival':
-    `<path d="M24 9.6 L36.4 36.4 L11.6 36.4 Z" fill="${C.leafDark}"/>` +
-    `<path d="M21.6 36.4 L21.8 41.6 L26.4 41.6 L26.2 36.4" fill="${C.trunk}"/>` +
-    `<circle cx="19.6" cy="30.4" r="2" fill="${C.red}" stroke-width="1.2"/><circle cx="27.6" cy="27.2" r="2" fill="${C.yellow}" stroke-width="1.2"/>` +
-    `<circle cx="22.4" cy="21.4" r="1.8" fill="${C.sea}" stroke-width="1.2"/><circle cx="30.4" cy="33" r="1.9" fill="${C.pink}" stroke-width="1.2"/>` +
-    sparkle(24, 7.6, 4.4, `fill="${C.yellow}" stroke-width="1.4"`),
+    `<path d="M24 6.4 L24 12"/>` +
+    `<path d="M18.4 12 L29.6 12 L29.6 14.6 L18.4 14.6 Z" fill="${C.yellow}" stroke-width="1.4"/>` +
+    `<ellipse cx="24" cy="24.6" rx="12.8" ry="10.6" fill="#e2453a"/>` +
+    `<path d="M24 14.2 Q17.4 24.6 24 35 M24 14.2 Q30.6 24.6 24 35" fill="none" stroke-width="1.3"/>` +
+    `<path d="M18.4 34.6 L29.6 34.6 L29.6 37.2 L18.4 37.2 Z" fill="${C.yellow}" stroke-width="1.4"/>` +
+    `<path d="M22.2 37.2 L21.4 43.4 L26.6 43.4 L25.8 37.2" fill="${C.yellow}" stroke-width="1.4"/>`,
   // Weather by itself: sun behind a cloud.
   'weather-auto':
     sun(18.4, 17.4, 6, C.yellow, 7) +

@@ -57,6 +57,7 @@ import { browserLibrary } from './library';
 import { createKeeper, ID_KEY } from './towns';
 import { dismissLoader } from './loader';
 import { currentLang, LANG_KEY, loadLanguage, pickLang, t, type Lang } from '@/i18n';
+import { festivalStyleFor, setFestivalStyle } from '@/style/festival-style';
 
 function storage(): Storage | null {
   try {
@@ -79,6 +80,8 @@ const newSeed = (): number => hash(Date.now() | 0, 'island', Math.floor(Math.ran
 // ── which language (src/i18n) ────────────────────────────────────────────
 // Before anything says a word: ?lang= (a preview), the player's choice in the menu, the browser's languages.
 await loadLanguage(pickLang({ param: new URLSearchParams(location.search).get('lang'), chosen: storage()?.getItem(LANG_KEY), browser: navigator.languages ?? [navigator.language], path: location.pathname }));
+// The festival the winter brings follows the language: the Spring Festival for Chinese speakers.
+setFestivalStyle(festivalStyleFor(currentLang()));
 // The tab's name in the player's language (a link shared in another opens with that language's title).
 document.title = t('Little City: A hand-drawn city builder in your browser');
 
