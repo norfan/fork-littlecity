@@ -15,6 +15,8 @@ export interface Autosave {
   flush(): void;
   /** While off, nothing is saved (a scenario, or a shared town being looked at). */
   enabled: boolean;
+  /** True once a save has been refused: this browser keeps no towns. */
+  readonly failed: boolean;
 }
 
 export interface AutosaveOptions {
@@ -46,6 +48,9 @@ export function createAutosave(opts: AutosaveOptions): Autosave {
 
   const api: Autosave = {
     enabled: true,
+    get failed() {
+      return failed;
+    },
     schedule() {
       if (!api.enabled) return;
       if (timer !== null) clearTimer(timer);
