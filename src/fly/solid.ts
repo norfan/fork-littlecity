@@ -1,6 +1,6 @@
 // What a flying eye may not pass through (fly mode, design section 7). Pure.
 //
-// Per column of the map, a bit per level for each cell that is in the way:
+// Per cell of the map (column by column, a byte per level), what is in the way there:
 //
 //   solid    buildings, towers, marble, pillars, windmills, docks, the
 //            terrain, fence and wall pieces in a cell (not where they are a
@@ -19,7 +19,7 @@
 // Ported from the walk experiment (swarm/walk, src/walk/solid.ts) with the
 // walking parts (floors, stairs, landing, stepping up) left behind.
 
-import { CELL_H, columnIndex, edgeOf, key, keyX, keyY, keyZ, SEA_Y, SIZE_X, SIZE_Z, type CellKey, type Dir4 } from '@/core/grid';
+import { CELL_H, columnIndex, edgeOf, key, keyX, keyY, keyZ, SEA_Y, SIZE_X, SIZE_Y, SIZE_Z, type CellKey, type Dir4 } from '@/core/grid';
 import type { Kind } from '@/core/kinds';
 import type { DressingPlan, ShapePlan } from '@/resolve/plan';
 
@@ -53,11 +53,13 @@ export interface SolidMap {
 export function createSolidMap(shape: ShapePlan, dressing: DressingPlan | null): SolidMap {
   const { world, terrain, kinds } = shape;
   const N = SIZE_X * SIZE_Z;
-  const solidBits = new Uint32Array(N);
-  /** Solid as seen from the side: an arch that opens is not (its piers and crown are, below). */
-  const openBits = new Uint32Array(N);
-  /** Trees (and the level over them), stalls, fountains. */
-  const viewBits = new Uint32Array(N);
+  /**
+   * Per column and level (index column × SIZE_Y + level): SOLID; OPEN, solid as seen from the side
+   * except that an arch here opens (its piers and crown are, below); VIEW, a tree (and the level over
+   * it), a stall or a fountain.
+   */
+  const SOLID = 1, OPEN = 2, VIEW = 4;
+  const cells = new Uint8Array(N * SIZE_Y);
   /** Roofs: per column, [from, to] in world units. */
   const roofs: [number, number][][] = Array.from({ length: N }, () => []);
   const posts: Post[][] = Array.from({ length: N }, () => []);
@@ -82,20 +84,23 @@ export function createSolidMap(shape: ShapePlan, dressing: DressingPlan | null):
     for (let x = 0; x < SIZE_X; x++) {
       const h = terrain.height[columnIndex(x, z)]!;
       if (h > 0) {
-        solidBits[col(x, z)]! |= (1 << h) - 1;
+        const at = col(x, z) * SIZE_Y;
+        for (let y = 0; y < Math.min(h, SIZE_Y); y++) cells[at + y]! |= SOLID;
         top = Math.max(top, h * CELL_H);
       }
     }
   }
   for (const [c, k] of kinds) {
     const x = keyX(c), y = keyY(c), z = keyZ(c);
-    if (!inMap(x, z) || y >= 31) continue;
-    const i = col(x, z);
-    if (k === 'tree') viewBits[i]! |= (3 << y) >>> 0;
-    else if (k === 'fountain' || k === 'stall') viewBits[i]! |= 1 << y;
+    if (!inMap(x, z) || y >= SIZE_Y) continue;
+    const at = col(x, z) * SIZE_Y + y;
+    if (k === 'tree') {
+      cells[at]! |= VIEW;
+      if (y + 1 < SIZE_Y) cells[at + 1]! |= VIEW;
+    } else if (k === 'fountain' || k === 'stall') cells[at]! |= VIEW;
     if (!SOLID_KINDS.has(k) || gateCells.has(c)) continue;
-    solidBits[i]! |= 1 << y;
-    if (k === 'arch' && openArches.has(c)) openBits[i]! |= 1 << y;
+    cells[at]! |= SOLID;
+    if (k === 'arch' && openArches.has(c)) cells[at]! |= OPEN;
     top = Math.max(top, (y + 1) * CELL_H);
   }
   // Roofs: over every building cell with nothing of its own kind on top.
@@ -120,7 +125,7 @@ export function createSolidMap(shape: ShapePlan, dressing: DressingPlan | null):
     posts[col(x, z)]!.push({ x: x + at[0], z: z + at[1], r: wide ? 0.5 : 0.16, level: keyY(c) });
   }
 
-  const hard = (i: number, level: number): boolean => level >= 0 && level < 32 && (solidBits[i]! & ~openBits[i]! & (1 << level)) !== 0;
+  const hard = (i: number, level: number): boolean => level >= 0 && level < SIZE_Y && (cells[i * SIZE_Y + level]! & (SOLID | OPEN)) === SOLID;
   /** Is side d of this open arch one of its piers (the sides it does not open through)? */
   const archSide = (c: CellKey, d: Dir4): boolean => {
     const axes = openArches.get(c);
@@ -144,9 +149,9 @@ export function createSolidMap(shape: ShapePlan, dressing: DressingPlan | null):
     hidden(x, y, z) {
       if (map.inside(x, y, z)) return true;
       const cx = Math.floor(x), cz = Math.floor(z), level = Math.floor(y / CELL_H);
-      if (!inMap(cx, cz) || level < 0 || level >= 32) return false;
+      if (!inMap(cx, cz) || level < 0 || level >= SIZE_Y) return false;
       const i = col(cx, cz);
-      if ((viewBits[i]! & (1 << level)) !== 0) return true;
+      if ((cells[i * SIZE_Y + level]! & VIEW) !== 0) return true;
       for (const [from, to] of roofs[i]!) if (y >= from && y < to) return true;
       const c = key(cx, level, cz);
       const fx = x - cx, fz = z - cz, fy = y / CELL_H - level;
