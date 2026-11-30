@@ -13,17 +13,16 @@ import { placedInfo } from '@/core/kinds';
 import type { Edit, World } from '@/core/world';
 import { applyEdit, canApply, isSolid } from '@/world/world';
 import { INPUT } from '@/style/input';
-import { planUse, type ActionContext, type ToolState } from './actions';
+import { BRUSH_MAX, planUse, type ActionContext, type ToolState } from './actions';
 import { faceZone, type Pick } from './pick';
 import { isFloorPiece, isLandTool, type ItemId } from './pieces';
 
 /** Length runs from 1 to this (design section 7). */
 export const MAX_LENGTH = 12;
 
-/** 'brush': the land tools' held length is the brush, 1 to 3 columns across (design section 6). */
+/** 'brush': the land tools' held length is the brush, 1 to BRUSH_MAX columns across (design section 6). */
 export type Growth = 'up' | 'ground' | 'brush';
-/** The widest brush the land tools take. */
-export const BRUSH_MAX = 3;
+export { BRUSH_MAX };
 
 const UPWARD = new Set<ItemId>(['pillar', 'tower', 'lighthouse']);
 const ALONG = new Set<ItemId>(['fence', 'wall', 'dock', 'arch', 'marble']);

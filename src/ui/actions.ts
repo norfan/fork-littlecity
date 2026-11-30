@@ -25,7 +25,7 @@ export interface ToolState {
   swatch: number | 'auto';
   /** The house style for a new house: 0 or absent = Random. */
   style?: number;
-  /** Raise, Dig and Level: the brush, 1 to 3 columns across (the held length). Default 1. */
+  /** Raise, Dig and Level: the brush, 1 to BRUSH_MAX columns across (the held length). Default 1. */
   brush?: number;
   /** Level during a stroke: the height the stroke began at. Default: the height of the column pointed at. */
   levelTo?: number;
@@ -214,27 +214,27 @@ export function landColumn(pick: Pick): { x: number; z: number } {
   return { x: keyX(pick.cell), z: keyZ(pick.cell) };
 }
 
+/** The widest brush the land tools take (Derek, 2026-11-30: three was too narrow; five or six). */
+export const BRUSH_MAX = 6;
+
 /**
- * The columns under a brush (design section 6: 1, 2 or 3 across). A brush of
- * 2 covers the pointed column and the three toward the corner the pointer is
- * nearest, so it follows the pointer the way a ground run does.
+ * The columns under a brush (design section 6): a whole square, 1 to BRUSH_MAX columns across. An odd
+ * brush is centred on the pointed column. An even one has no middle column: its extra row and column
+ * lie toward the corner the pointer is nearest, so it follows the pointer the way a ground run does.
  */
 export function brushAt(pick: Pick, size: number): number[] {
   const { x, z } = landColumn(pick);
-  const n = Math.max(1, Math.min(3, Math.round(size)));
-  let xs: number[], zs: number[];
-  if (n === 1) {
-    xs = [x];
-    zs = [z];
-  } else if (n === 3) {
-    xs = [x - 1, x, x + 1];
-    zs = [z - 1, z, z + 1];
-  } else {
-    xs = [x, x + (pick.point[0] - x >= 0.5 ? 1 : -1)];
-    zs = [z, z + (pick.point[2] - z >= 0.5 ? 1 : -1)];
-  }
+  const n = Math.max(1, Math.min(BRUSH_MAX, Math.round(size)));
+  const less = Math.floor((n - 1) / 2), more = Math.floor(n / 2);
+  // Which way the longer side of an even brush goes (an odd one has no longer side).
+  const sx = pick.point[0] - x >= 0.5 ? 1 : -1, sz = pick.point[2] - z >= 0.5 ? 1 : -1;
   const out: number[] = [];
-  for (const cz of zs) for (const cx of xs) if (inColumnBounds(cx, cz)) out.push(columnIndex(cx, cz));
+  for (let dz = -less; dz <= more; dz++) {
+    for (let dx = -less; dx <= more; dx++) {
+      const cx = x + dx * sx, cz = z + dz * sz;
+      if (inColumnBounds(cx, cz)) out.push(columnIndex(cx, cz));
+    }
+  }
   return out;
 }
 
@@ -249,8 +249,9 @@ function planLand(item: LandId, tool: ToolState, pick: Pick, ctx: ActionContext)
   const at = key(x, Math.min(SIZE_Y - 1, h), z);
   const cols = brushAt(pick, tool.brush ?? 1);
   if (item === 'raise' || item === 'dig') {
-    const moved = tapered(cols, x, z, ctx.terrain.height, item === 'raise' ? 1 : -1);
-    return { tries: [item === 'raise' ? { type: 'land', up: moved, down: [] } : { type: 'land', up: [], down: moved }], at };
+    // The whole square moves, every dab (Derek, 2026-11-30: "it should be a square not a diamond": the widest
+    // brush used to hold its corners back a dab, so one dab on flat ground raised a plus).
+    return { tries: [item === 'raise' ? { type: 'land', up: cols, down: [] } : { type: 'land', up: [], down: cols }], at };
   }
   const to = tool.levelTo ?? h;
   const level = levelSteps(ctx.world, ctx.terrain, cols, to);
@@ -259,22 +260,6 @@ function planLand(item: LandId, tool: ToolState, pick: Pick, ctx: ActionContext)
     return { tries: [], at, refusal: flat ? phrase('Level brings the ground to the height where you press: drag from there across the ground', {}) : level.reason };
   }
   return { tries: [level.edits[0]!], at, steps: level.edits };
-}
-
-/**
- * A wide brush has a soft edge (shaping the land): with the 3-across brush, the corners of the square
- * move only once they have fallen behind the middle, and the sides only while level with it or behind,
- * so dab after dab builds a rounded mound or bowl instead of a square step. Narrower brushes move whole.
- */
-export function tapered(cols: readonly number[], x: number, z: number, h: ArrayLike<number>, dy: 1 | -1): number[] {
-  if (cols.length < 9) return [...cols];
-  const mid = h[columnIndex(x, z)]!;
-  return cols.filter((c) => {
-    const dx = Math.abs((c % 48) - x), dz = Math.abs(Math.floor(c / 48) - z);
-    if (dx === 0 && dz === 0) return true;
-    const behind = dy > 0 ? mid - h[c]! : h[c]! - mid;
-    return dx + dz === 2 ? behind >= 1 : behind >= 0;
-  });
 }
 
 /**
