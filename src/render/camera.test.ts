@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { CELL_H, SIZE_X, SIZE_Y, SIZE_Z } from '@/core/grid';
+import { CELL_H, key, SIZE_X, SIZE_Y, SIZE_Z } from '@/core/grid';
 import type { CameraPose } from './api';
-import { CAMERA_FAR, CAMERA_NEAR, clampPose, easePose, frameOf, panPose, PITCH_MAX, PITCH_MIN, pixelsPerUnit, project, rayAt, zoomMin, ZOOM_MAX, zoomPose } from './camera';
+import { CAMERA_FAR, CAMERA_NEAR, clampPose, columnTops, easePose, fitTops, frameOf, panPose, PITCH_MAX, PITCH_MIN, pixelsPerUnit, project, rayAt, zoomMin, ZOOM_MAX, zoomPose } from './camera';
 
 const W = 1280, H = 800;
 const pose: CameraPose = { yaw: 45, pitch: 35, zoom: 2, target: [24, 1, 24] };
@@ -67,6 +67,30 @@ describe('camera', () => {
     const [x, y] = project(frameOf(pose, W, H), [24, CELL_H, 24], W, H);
     expect(x).toBeCloseTo(W / 2, 6);
     expect(y).toBeCloseTo(H / 2, 6);
+  });
+
+  test('the whole-island view draws back and lifts just enough for a tall town\'s tops, its bottom edge kept', () => {
+    const home: CameraPose = { yaw: 45, pitch: 35, zoom: 1.6, target: [24, 1, 24] };
+    // A town of a few storeys: the view as it was.
+    expect(fitTops(home, columnTops([key(20, 3, 20), key(30, 5, 22)]), W, H)).toBe(home);
+    for (const [x, z] of [[24, 24], [2, 2], [45, 45], [2, 45]] as const) {
+      const cells = [key(x, SIZE_Y - 1, z), key(10, 2, 30)];
+      const fit = fitTops(home, columnTops(cells), W, H);
+      expect(fit.zoom).toBeLessThanOrEqual(home.zoom);
+      expect(fit.zoom).toBeGreaterThanOrEqual(zoomMin(W / H));
+      const [, top] = project(frameOf(fit, W, H), [x + 0.5, SIZE_Y * CELL_H + 1.5, z + 0.5], W, H);
+      expect(top).toBeGreaterThanOrEqual(0);
+      // What was at the middle of the bottom edge still is, unless the tops alone need the widest view.
+      const f = frameOf(home, W, H);
+      const bottom: [number, number, number] = [f.target[0] - f.up[0] * f.halfH, f.target[1] - f.up[1] * f.halfH, f.target[2] - f.up[2] * f.halfH];
+      if (fit.zoom > zoomMin(W / H)) {
+        const [bx, by] = project(frameOf(fit, W, H), bottom, W, H);
+        expect(bx).toBeCloseTo(W / 2, 6);
+        expect(by).toBeCloseTo(H, 6);
+      }
+      expect(fit.yaw).toBe(home.yaw);
+      expect(fit.pitch).toBe(home.pitch);
+    }
   });
 
   test('yaw 0 looks north, yaw 90 looks west', () => {

@@ -155,6 +155,39 @@ export function samePose(a: CameraPose, b: CameraPose): boolean {
   return a.yaw === b.yaw && a.pitch === b.pitch && a.zoom === b.zoom && a.target[0] === b.target[0] && a.target[1] === b.target[1] && a.target[2] === b.target[2];
 }
 
+/**
+ * The world points at the tops of a town's columns (the highest block's top, a roof's height over it),
+ * for fitTops; `cells` are the town's block cells.
+ */
+export function columnTops(cells: Iterable<number>): Vec3[] {
+  const high = new Map<number, number>();
+  for (const c of cells) {
+    const col = c & 0xfff, y = c >> 12;
+    if ((high.get(col) ?? -1) < y) high.set(col, y);
+  }
+  return [...high].map(([col, y]): Vec3 => [(col & 63) + 0.5, (y + 1) * CELL_H + ROOF, (col >> 6) + 0.5]);
+}
+/** About the tallest roof over a top storey (a spire), world units. */
+const ROOF = 1.5;
+
+/**
+ * The whole-island view drawn back, and lifted, just enough that `tops` (world points) are in the
+ * picture too, its bottom edge kept where it was; never closer than `pose`, no wider than the widest
+ * zoom (the tops win then). The pose itself when everything already fits.
+ */
+export function fitTops(pose: CameraPose, tops: readonly Vec3[], width: number, height: number): CameraPose {
+  const f = frameOf(pose, width, height);
+  const margin = f.halfH * 0.06;
+  let hi = -Infinity;
+  for (const p of tops) hi = Math.max(hi, dot([p[0] - f.target[0], p[1] - f.target[1], p[2] - f.target[2]], f.up));
+  if (hi + margin <= f.halfH) return pose;
+  const aspect = width / Math.max(1, height);
+  const zoom = Math.max(zoomMin(aspect), SIZE_Z / (hi + margin + f.halfH));
+  // The middle of the picture moves up the screen to keep the tops in; lifting the target by Δ moves it by Δ cos(pitch).
+  const centre = hi + margin - SIZE_Z / 2 / zoom;
+  return clampPose({ ...pose, zoom, target: [pose.target[0], pose.target[1] + centre / f.up[1] / CELL_H, pose.target[2]] }, aspect);
+}
+
 /** Screen pixels per world unit (CSS pixels). */
 export function pixelsPerUnit(pose: CameraPose, height: number): number {
   return (height * pose.zoom) / SIZE_Z;
