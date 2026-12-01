@@ -2572,3 +2572,26 @@ click itself 9 ms; the rest of the 50 ms frame is the dressing stage
 arriving (31 ms), the same as after any one house. Unit `src/ui`,
 `game.test.ts` and the held-length, length-hint and interface browser
 files pass locally; gate on GitHub running. Preview rebuilt at :5180.
+
+**Derek, on a tall town on fire then under scaffolding: "when large
+amounts of building gets destroyed, or catches fire, the game becomes a
+lagfest".** Causes, measured at 2560 × 1440 on bench-2000 and a 5,600-block
+tower town: every mischief write planned the whole town again (~29 ms a
+frame), the dressing came back in full (100–140 ms hitches), burnt meshes
+were cut from a Float64Array per vertex, flames re-made roof samplers from
+polygon soups, fire spread scanned ~200 cells per flame per step, and the
+governor left out every frame with rebuilds waiting, so it froze through a
+fire. Now (`d51cdb71`): writes spaced by what one costs (`mischiefGap`); a
+world changed only in damage keeps its shape and raw dressing and rehashes
+what burnt (`reshapeRuins`, staged.ts; L29's door `look` is the
+damage-free hash); each flame keeps its neighbours (the same fire, tested);
+`roofSamplerOfMesh`, a shared-buffer `polysOf`; the dressing gap scales
+with its cost; the governor judges rebuild frames less `view.spreadMs()`.
+Two bugs it showed: embers hung in the air where a collapsed tower's
+storeys were (now at the foot of the fall), and rafters went on every face
+cut away, sills of every lost storey, so a tower being mended had timber
+hanging in the air (now roofs only, once the rafters phase starts). Tower
+town, governor on, live → this: 27.5 → 38.4 fps over a minute, peak
+13.8 → 32.5, it no longer falls to the roughest level. `tools/perf.mjs
+--eval` lights fires from the command line. Derek tried the preview: "this
+is good, bundle it into next deployable batch". On `main`; not live.
