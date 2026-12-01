@@ -1105,11 +1105,11 @@ export function createInterface(host: InterfaceHost): Interface {
       return;
     }
     placingRun = true;
-    game.begin();
     try {
-      for (const edit of run.edits) if (!game.edit(edit).ok) break;
+      // All of it at once: the town is planned and drawn once for the whole run, not once for every piece of
+      // it (36 times over for a square of houses six across, which froze the game for a moment). One undo step.
+      game.editRun(run.edits);
     } finally {
-      game.end();
       placingRun = false;
     }
     if (hoverAt) updateGhost();
