@@ -78,9 +78,13 @@ export function clearingEdits(world: World): Edit[] {
 /** How often the town is dressed while it grows: a whole-town dressing after every piece would swamp the frames. */
 export const DRESS_WHILE_GROWING_MS = 300;
 
-/** True if the town should be dressed this frame: always when it is not growing, else a few times a second. */
-export function dressDue(now: number, lastDressed: number, growing: boolean): boolean {
-  return !growing || now - lastDressed >= DRESS_WHILE_GROWING_MS;
+/**
+ * True if the town should be dressed this frame: always when it is not growing (or burning), else a few
+ * times a second, and in a big town no more often than keeps dressing to about a tenth of the time
+ * (`costMs`, what the last dressing took: 100 ms and more in a big town on fire).
+ */
+export function dressDue(now: number, lastDressed: number, growing: boolean, costMs = 0): boolean {
+  return !growing || now - lastDressed >= Math.max(DRESS_WHILE_GROWING_MS, Math.min(2000, costMs * 10));
 }
 
 export function createGrowth(game: Game, opts: GrowthOptions = {}): Growth {

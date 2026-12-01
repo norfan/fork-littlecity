@@ -11,6 +11,8 @@
 // onto): the frame and the lid, so people climb out of something.
 
 import { defineRule } from '@/resolve/engine/api';
+import { hashStructure } from '@/resolve/engine/hash';
+import type { ShapePlan, Structure } from '@/resolve/plan';
 import { featuresOfType } from '@/resolve/facts/plan-index.fact';
 import type { ActorVariant } from '@/core/vocab';
 import { navOf } from './people.lib';
@@ -23,6 +25,14 @@ function kindOf(variant: string | undefined, structureKind: string, rule: string
   if (structureKind === 'tower' || structureKind === 'lighthouse' || (structureKind === 'marble' && rule.startsWith('R-M'))) return 'tower';
   if (variant === 'double' || variant === 'shop' || variant === 'deck' || variant === 'hatch') return variant;
   return 'plain';
+}
+
+/**
+ * What the leaf is redrawn for: its building's content hash, its damage left out (the same number for a
+ * sound building), so a door is not redrawn at every step of a fire, and the dressing reads no damage.
+ */
+function lookOf(s: Structure, plan: ShapePlan): number {
+  return s.cells.some((c) => plan.world.blocks.get(c)?.ruin) ? hashStructure(s, plan, true) : s.hash;
 }
 
 export default defineRule<Data>({
@@ -38,13 +48,13 @@ export default defineRule<Data>({
       const s = ctx.plan.structures.get(f.structure);
       if (!socket || !s) continue;
       const kind = kindOf(f.variant, s.kind, f.rule);
-      out.push({ anchor: socket.cell, structure: f.structure, key: socket.id, data: { socket: socket.id, kind, steps: Math.max(0, Math.round(f.params?.steps ?? 0)), look: s.hash } as Data });
+      out.push({ anchor: socket.cell, structure: f.structure, key: socket.id, data: { socket: socket.id, kind, steps: Math.max(0, Math.round(f.params?.steps ?? 0)), look: lookOf(s, ctx.plan) } as Data });
     }
     const nav = navOf(ctx);
     for (const d of nav?.doors ?? []) {
       if (!d.hatch || !d.feature.startsWith('hatch@')) continue;
       const s = ctx.plan.structures.get(d.structure);
-      out.push({ anchor: d.cell, structure: d.structure, key: d.feature, data: { cell: d.cell, kind: 'hatch', look: s?.hash ?? 0 } as Data });
+      out.push({ anchor: d.cell, structure: d.structure, key: d.feature, data: { cell: d.cell, kind: 'hatch', look: s ? lookOf(s, ctx.plan) : 0 } as Data });
     }
     return out;
   },

@@ -2521,3 +2521,99 @@ Lujiazui town opens. **Base the next release on `main` (`ac44d172` or
 later); any game release must keep codec `559e93cb789d` or put the forum
 server up first.** Not in it: fire perf (`wt-fire-perf`), camera lock
 (`feat/camera-lock`), fly on touch (`feat/fly-touch`).
+
+**Derek, 2026-11-30 evening: "can you make the other blocks, like
+house/marble do the same behavior because usually when you extend you
+dont want a line you want a large region", then "but not all blocks!
+like arches, lighthouses should still be line, up respectively".**
+Done by the orchestrator on `preview/square-extend` (`9ee4e449`, on
+the live build `ac44d172`). `src/ui/length.ts`: a fourth growth,
+`area`, for house, marble, plaza, garden, field: the held length is
+the side of a square, the land brush's square (odd centred, even
+toward the pointer's corner), up to `BRUSH_MAX` 6. It spreads from the
+first cell column by column with `nextGroundCell`, so it follows steps
+of one level; a cell that will not take the piece is left out (a line
+still ends there); a tree gives way (`treeSwap`); marble off the side
+of a wall is a flat slab. Lines: fence, wall, dock, arch, path. Up:
+pillar, tower, lighthouse. **Auto keeps no size, on purpose**: a piece
+with a size takes the mouse wheel over the land, and Auto is in hand
+when the game opens, so the wheel would stop zooming for new players
+(the interface browser test for that failed until Auto was left out).
+House had no length before; with House in hand the wheel over the
+land now sets the size (Ctrl+scroll and pinch still zoom), as it did
+already for marble. Marble no longer makes a line by scrolling;
+Shift-drag still paints one. Stepper says "Size"; new hint; five new
+lines in all eight languages. `Run` carries `placed` and `wanted` for
+the count beside the cursor. The preview of a square is planned again
+only when the cell, the pointer's corner, the size, the piece or the
+world changes. Tests: `length.test.ts` rewritten (24), a new browser
+test for a square of houses, the hint tests updated; unit `src/ui`,
+translations, held-length, length-hint and interface browser files
+pass locally; the gate runs on GitHub. Seen by the orchestrator: 16
+houses merge into one building; a plaza 5 across cut at the sand; a
+marble slab. Preview frames on a 4× slowed page in `grown-harbour`,
+sweeping the pointer: 6-across houses 16.7 ms median, 33 ms p95,
+against 17 ms p95 for one house. Preview at :5180; not signed off,
+not live.
+
+**Derek, on the square-extend preview: "theres a hella lag spike when
+placing massive houses.. i think its recalculating a lot of stuff it
+doesnt need to. optimize this".** He was right. `placeRun`
+(`src/ui/interface.ts`) applied a run one `game.edit` at a time, and
+each one planned the whole town again (`resolver.update`), redrew it
+(`view.setTown`) and synced life: 36 full passes for a square six
+across. Lines had the same fault (12 passes at most), unnoticed. Now
+`game.editRun(run.edits)`: one pass, one undo step, `blockLanded`
+still told for each piece (`565e7955` on `preview/square-extend`).
+Worst frame placing six-across houses, before → after: open island
+100 → 33 ms (slowed 4×: 367 → 83); `grown-harbour` 283 → 50 ms
+(slowed 4×: 1,350 → 200). A profile of the click after the fix: the
+click itself 9 ms; the rest of the 50 ms frame is the dressing stage
+arriving (31 ms), the same as after any one house. Unit `src/ui`,
+`game.test.ts` and the held-length, length-hint and interface browser
+files pass locally; gate on GitHub running. Preview rebuilt at :5180.
+
+**Derek, on a tall town on fire then under scaffolding: "when large
+amounts of building gets destroyed, or catches fire, the game becomes a
+lagfest".** Causes, measured at 2560 × 1440 on bench-2000 and a 5,600-block
+tower town: every mischief write planned the whole town again (~29 ms a
+frame), the dressing came back in full (100–140 ms hitches), burnt meshes
+were cut from a Float64Array per vertex, flames re-made roof samplers from
+polygon soups, fire spread scanned ~200 cells per flame per step, and the
+governor left out every frame with rebuilds waiting, so it froze through a
+fire. Now (`d51cdb71`): writes spaced by what one costs (`mischiefGap`); a
+world changed only in damage keeps its shape and raw dressing and rehashes
+what burnt (`reshapeRuins`, staged.ts; L29's door `look` is the
+damage-free hash); each flame keeps its neighbours (the same fire, tested);
+`roofSamplerOfMesh`, a shared-buffer `polysOf`; the dressing gap scales
+with its cost; the governor judges rebuild frames less `view.spreadMs()`.
+Two bugs it showed: embers hung in the air where a collapsed tower's
+storeys were (now at the foot of the fall), and rafters went on every face
+cut away, sills of every lost storey, so a tower being mended had timber
+hanging in the air (now roofs only, once the rafters phase starts). Tower
+town, governor on, live → this: 27.5 → 38.4 fps over a minute, peak
+13.8 → 32.5, it no longer falls to the roughest level. `tools/perf.mjs
+--eval` lights fires from the command line. Derek tried the preview: "this
+is good, bundle it into next deployable batch". On `main`; not live.
+
+**2026-11-30, 21:48 PST: live is the build from `1e92ef6d`** (bundle
+`app-DL5uM23A.js`), published by the orchestrator after Derek tried
+the preview and said "looks good deploy and merge". It is the
+previous live build `ac44d172` plus: houses, marble, plazas, gardens
+and fields stretch into a square up to six across (arches, fences,
+walls, docks and paths stay lines; pillars, towers and lighthouses go
+up; Auto has no size); a run or square is placed in one pass (the lag
+spike he reported: 283 → 50 ms in `grown-harbour`). Branch
+`preview/square-extend` on yaoderek/littlecity.io; gate 46583244733
+green on that exact commit (unit 2,755; browser 169, the touch-orbit
+test on a retry). Checked: gh-pages said `ac44d172` right before; the
+home page, the bundle, /guide/, /about/, /zh/ and the sitemap answer
+200; the analytics key and 158 clip files are in the build; the new
+hint text is in the bundle served. Merged into `main` with no
+conflicts (typecheck, unit `src/ui`, `game.test.ts` and translations
+pass there). Along the way: the new houses-square browser test first
+built from a spot that was not always clear on the GitHub runner;
+moved to the fence test's column. **Open with Derek:** whether Auto
+should grow as a square too (it would take the mouse wheel from the
+zoom when the game opens), and Dock as a square for quays. **Base the
+next release on `site/preview/square-extend` (`1e92ef6d`).**

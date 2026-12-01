@@ -38,7 +38,15 @@ export function resolveShape(w: World, t: Terrain, opts: ResolveOptions = {}): S
 
 export function resolveDressing(shape: ShapePlan, opts: ResolveOptions = {}): DressingPlan {
   // A ruin houses nobody and carries no dressing (mischief, design section 13b).
-  return withoutRuinedDressing(shape, runDressingStage(shape, opts.rules ?? allRules(), { buildNav }, opts));
+  return withoutRuinedDressing(shape, dressingRules(shape, opts));
+}
+
+/**
+ * The dressing rules' own plan, before ruins drop theirs. Nothing in it reads a block's damage, so it is the
+ * same for every town that differs only in damage (staged.ts keeps it while a fire burns).
+ */
+export function dressingRules(shape: ShapePlan, opts: ResolveOptions = {}): DressingPlan {
+  return runDressingStage(shape, opts.rules ?? allRules(), { buildNav }, opts);
 }
 
 /** Both stages at once (tests, tools, screenshots). */

@@ -24,6 +24,7 @@ import type { Edit, World } from '@/core/world';
 import type { ShapePlan, StructureId } from '@/resolve/plan';
 import { structureStyle } from '@/resolve/structures';
 import { BLAST, FIRE } from '@/style/damage';
+import { styleVersion } from '@/core/style';
 import { MEND_STEPS, packRuin, ruinCause, ruinMending, ruinSettling, ruinStage, unpackRuin, type DamageCause, type DamageStage } from '@/world/damage';
 
 /** Fixed simulation step, seconds. */
@@ -155,7 +156,14 @@ export function createMischiefEngine(seed: number): MischiefEngine {
     else pending.set(cell, ruin);
   };
   const kindOf = (cell: CellKey): Kind | undefined => shape?.kinds.get(cell);
+  /** How readily each block catches, worked out once per town (a fire asks it of every block round every flame, every step). */
+  const catches = new Map<CellKey, number>();
   const catchOf = (cell: CellKey): number => {
+    let c = catches.get(cell);
+    if (c === undefined) catches.set(cell, (c = catchOfNow(cell)));
+    return c;
+  };
+  const catchOfNow = (cell: CellKey): number => {
     const k = kindOf(cell);
     if (!k) return 0;
     if (k === 'house' && shape) {
@@ -252,48 +260,95 @@ export function createMischiefEngine(seed: number): MischiefEngine {
     return stoneAt(mid) || blocked(a, mid);
   };
 
-  const spread = (f: Fire, env: Env, dt: number): void => {
-    if (!shape || !world) return;
-    const c = f.cell;
+  /**
+   * What a flame in a cell can heat, worked out once: every block within reach (the most any wind gives, WIND_MAX)
+   * that can catch, with what of the sum does not depend on the wind. The town's layout decides it, not its
+   * damage, so it holds until a block, a wall or a kind changes (sync); and a block that catches or burns
+   * out leaves the list for good (nothing in this act lights it again). Same blocks, same order, same sums
+   * as looking round the flame every step, at a fraction of the cost in a big fire.
+   */
+  interface Near {
+    t: CellKey;
+    dx: number;
+    dy: number;
+    dz: number;
+    d: number;
+    catchT: number;
+    /** The rate within one building (no wind in it), or -1: across, by the wind. */
+    rate: number;
+  }
+  const nears = new Map<CellKey, Near[]>();
+  /** The strongest wind the lists allow for (a storm's gusts reach 1.2: src/life/signals.ts). */
+  const WIND_MAX = 1.5;
+  let nearStyle = -1;
+  const nearOf = (c: CellKey): Near[] => {
+    let list = nears.get(c);
+    if (list) return list;
+    list = [];
+    nears.set(c, list);
+    if (!shape || !world) return list;
     const x = keyX(c), y = keyY(c), z = keyZ(c);
     const sid = shape.structureAt.get(c);
-    const wind = env.wind(x + 0.5, z + 0.5);
-    const r = Math.ceil(FIRE.reach + FIRE.windReach * wind.strength);
+    const reach = FIRE.reach + FIRE.windReach * WIND_MAX;
+    const r = Math.ceil(reach);
     for (let dy = -1; dy <= 2; dy++) {
       for (let dz = -r; dz <= r; dz++) {
         for (let dx = -r; dx <= r; dx++) {
           if (dx === 0 && dz === 0 && dy === 0) continue;
           const tx = x + dx, ty = y + dy, tz = z + dz;
           if (!inColumnBounds(tx, tz) || ty < 0 || ty >= SIZE_Y) continue;
+          const d = Math.hypot(dx, dz);
+          if (d > 1 && (dy > 1 || d > reach)) continue;
           const t = key(tx, ty, tz);
           if (!world.blocks.has(t)) continue;
           const catchT = catchOf(t);
           if (catchT <= 0) continue;
-          const other = fires.get(t);
-          if (other?.burning || other?.done) continue;
-          let rate: number;
           const same = sid !== undefined && shape.structureAt.get(t) === sid;
-          const d = Math.hypot(dx, dz);
+          let rate = -1;
           if (same && dx === 0 && dz === 0) rate = dy > 0 ? (dy === 1 ? FIRE.climb : 0) : FIRE.within * 0.3;
           else if (same && d <= 1 && dy === 0) rate = FIRE.within;
           else if (same && d <= 1) rate = FIRE.within * 0.4;
-          else {
-            if (dy > 1 || dy < -1) continue;
-            // Downwind it reaches further and catches faster; upwind, hardly at all.
-            const cos = d > 0 ? (dx * wind.dirX + dz * wind.dirZ) / d : 0;
-            const along = Math.max(0, cos) * wind.strength;
-            const limit = FIRE.reach + FIRE.windReach * along;
-            if (d > limit) continue;
-            const fall = d <= 1 ? 1 : Math.max(0, 1 - (d - 1) / Math.max(0.05, limit - 1 + 0.35));
-            rate = FIRE.across * fall * (1 + 1.6 * along - 0.6 * Math.max(0, -cos) * wind.strength) * (dy === 0 ? 1 : 0.6);
-            if (rate <= 0) continue;
-            if (blocked(c, t)) continue;
-          }
-          const g = other ?? fireAt(t);
-          g.heat += rate * f.intensity * catchT * dt;
+          else if (dy > 1 || blocked(c, t)) continue;
+          list.push({ t, dx, dy, dz, d, catchT, rate });
         }
       }
     }
+    return list;
+  };
+
+  const spread = (f: Fire, env: Env, dt: number): void => {
+    if (!shape || !world) return;
+    if (nearStyle !== styleVersion()) {
+      nears.clear();
+      nearStyle = styleVersion();
+    }
+    const c = f.cell;
+    const list = nearOf(c);
+    let wind: { dirX: number; dirZ: number; strength: number } | null = null;
+    let keep = 0;
+    for (let i = 0; i < list.length; i++) {
+      const n = list[i]!;
+      const other = fires.get(n.t);
+      // Alight or burnt out: never heated again in this act.
+      if (other?.burning || other?.done) continue;
+      list[keep++] = n;
+      let rate = n.rate;
+      if (rate < 0) {
+        // Downwind it reaches further and catches faster; upwind, hardly at all.
+        wind ??= env.wind(keyX(c) + 0.5, keyZ(c) + 0.5);
+        const d = n.d;
+        const cos = d > 0 ? (n.dx * wind.dirX + n.dz * wind.dirZ) / d : 0;
+        const along = Math.max(0, cos) * wind.strength;
+        const limit = FIRE.reach + FIRE.windReach * along;
+        if (d > limit) continue;
+        const fall = d <= 1 ? 1 : Math.max(0, 1 - (d - 1) / Math.max(0.05, limit - 1 + 0.35));
+        rate = FIRE.across * fall * (1 + 1.6 * along - 0.6 * Math.max(0, -cos) * wind.strength) * (n.dy === 0 ? 1 : 0.6);
+        if (rate <= 0) continue;
+      }
+      const g = other ?? fireAt(n.t);
+      g.heat += rate * f.intensity * n.catchT * dt;
+    }
+    list.length = keep;
   };
 
   const stageFor = (burnt: number): DamageStage =>
@@ -348,6 +403,12 @@ export function createMischiefEngine(seed: number): MischiefEngine {
 
   const engine: MischiefEngine = {
     sync(next) {
+      // The flames' neighbours and how readily blocks catch hold while only damage changes (the same
+      // kinds and structures: src/resolve/ruins.ts); anything else, and they are worked out again.
+      if (!shape || next.kinds !== shape.kinds || next.structureAt !== shape.structureAt || next.world.edges !== shape.world.edges) {
+        catches.clear();
+        nears.clear();
+      }
       shape = next;
       world = next.world;
       // Pending values the world now holds are done; blocks that are gone take their fires along.
@@ -548,6 +609,7 @@ export function createMischiefEngine(seed: number): MischiefEngine {
     cancel() {
       hitAt.clear();
       fires.clear();
+      nears.clear();
       pending.clear();
       settling.clear();
       acc = 0;

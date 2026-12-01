@@ -19,7 +19,7 @@ import { withoutMemos } from './facts/content-keys.fact';
 import type { ResolveOptions } from './engine/api';
 import { resolveDressing, resolveShape, resolveTown } from './index';
 import type { DressingPlan, Prop, ShapePlan } from './plan';
-import { ruinedStructures } from './ruins';
+import { reshapeRuins, ruinedStructures } from './ruins';
 import { createStagedResolver } from './staged';
 
 const plain = (v: unknown): unknown =>
@@ -171,5 +171,34 @@ describe('ruins', () => {
     }
     const w = applyEdit(applyEdit(built.world, t, { type: 'setRuin', cell: tree, ruin: packRuin({ stage: 3, cause: 'fire' }) }), t, { type: 'repair', cell: tree });
     expect(resolveTown(w, t, opts).dressing.hash).toBe(before.dressing.hash);
+  });
+});
+
+describe('reshaping a town whose only change is damage', () => {
+  test('takes the fast way for damage and repairs, and no other edit', () => {
+    const scn = findScenario('everything')!;
+    const built = buildScenario(scn);
+    const t = built.terrain;
+    let world = built.world;
+    let shape = resolveShape(world, t);
+    let fast = 0, other = 0;
+    for (let i = 0; i < 60; i++) {
+      const e = i % 3 === 2 ? randomEdit(world, t, 5, i) : ruinEdit(world, 5, i);
+      if (!e || !canApply(world, t, e).ok) continue;
+      const next = applyEdit(world, t, e);
+      const quick = reshapeRuins(shape, next);
+      if (e.type === 'setRuin' || e.type === 'repair') {
+        expect(quick, `edit ${i}`).not.toBeNull();
+        const cold = withoutMemos(() => resolveShape(next, t));
+        expect(quick!.hash).toBe(cold.hash);
+        for (const [id, s] of cold.structures) expect(quick!.structures.get(id)!.hash, `structure ${id}`).toBe(s.hash);
+        expect(quick!.facts.world).toBe(next);
+        fast++;
+      } else if (quick === null) other++;
+      world = next;
+      shape = resolveShape(world, t);
+    }
+    expect(fast).toBeGreaterThan(20);
+    expect(other).toBeGreaterThan(5);
   });
 });

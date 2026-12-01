@@ -8,11 +8,14 @@ import { type PlacedKind } from '@/core/kinds';
 import { validateMesh } from '@/gen/checks';
 import type { GeneratorRegistry } from '@/gen/api';
 import { allGenerators, allParts } from '@/gen/discover';
+import { MeshBuilder } from '@/gen/mesh';
+import { CELL_H } from '@/core/grid';
 import { resolveShape } from '@/resolve/index';
 import { flatTerrain, TownBuilder } from '@/scenario';
 import { packRuin } from '@/world/damage';
 import { emptyWorld } from '@/world/world';
-import { blastChunks, damageOutput, intactCache, withDamage } from './damage';
+import { blastChunks, damageOutput, intactCache, roofSampler, roofSamplerOfMesh, withDamage } from './damage';
+import { polysOf } from './poly';
 import { restMatrix } from './debris';
 
 const STATES = [
@@ -153,5 +156,60 @@ describe('the intact drawing is kept apart from its damage', () => {
     } finally {
       intactCache.maxFloats = was;
     }
+  });
+});
+
+describe('the roof sampler read straight from a mesh', () => {
+  test('gives what the polygon one gives, over a house in every state', () => {
+    for (const ruin of STATES) {
+      const { shape, s } = damaged('house', ruin, 3);
+      const mesh = allGenerators().build(s, shape, allParts()).mesh;
+      for (const min of [0, 0.22]) {
+        const a = roofSampler(polysOf(mesh), min);
+        const b = roofSamplerOfMesh(mesh, min);
+        for (let z = 9.5; z <= 11.5; z += 0.25) for (let x = 9.5; x <= 12.5; x += 0.25) for (const y of [0, 1.2]) expect(b(x, z, y), `${ruin} ${x} ${z}`).toBe(a(x, z, y));
+      }
+    }
+  });
+});
+
+describe('nothing of a ruin hangs in the air', () => {
+  // Rafters are the roof's: they used to go on every face up that was cut away (sills and ledges on every
+  // storey that had gone), so a burnt tower being mended, or half burnt, had timber hanging where its windows were.
+  const tower = (ruin: number) => {
+    const b = new TownBuilder(emptyWorld(3), terrain);
+    b.house(20, 20, { floors: 8, w: 2, d: 2 });
+    for (const c of [...b.world.blocks.keys()]) b.edit({ type: 'setRuin', cell: c, ruin });
+    const shape = resolveShape(b.world, terrain);
+    const s = [...shape.structures.values()].find((x) => x.kind === 'house')!;
+    const mesh = allGenerators().build(s, shape, allParts()).mesh;
+    const ys = s.cells.map((c) => c >> 12);
+    const ink = new MeshBuilder({ ink: s.id });
+    return { mesh, base: Math.min(...ys) * CELL_H, top: (Math.max(...ys) + 1) * CELL_H, ink: (name: string) => ink.inkOf(name) };
+  };
+  const heights = (t: ReturnType<typeof tower>, name: string): number[] => {
+    const id = t.ink(name);
+    const out: number[] = [];
+    for (let i = 0; i < t.mesh.inkId.length; i++) if (t.mesh.inkId[i] === id) out.push(t.mesh.position[i * 3 + 1]!);
+    return out;
+  };
+
+  test('a burnt-out tower just begun to be mended has no new timber above its heap', () => {
+    for (const stage of [2, 3] as const) {
+      const t = tower(packRuin({ stage, cause: 'fire', mending: true, progress: 0 }));
+      expect(heights(t, 'new-timber').filter((y) => y > t.base + 2.5 * CELL_H), `stage ${stage}`).toEqual([]);
+    }
+  });
+
+  test('a half-burnt tower has charred rafters on its roof only', () => {
+    const t = tower(packRuin({ stage: 2, cause: 'fire' }));
+    const ys = heights(t, 'rafters');
+    expect(ys.length).toBeGreaterThan(0);
+    expect(ys.filter((y) => y < t.top - 0.5)).toEqual([]);
+  });
+
+  test('new rafters still go on as the roof is mended', () => {
+    const t = tower(packRuin({ stage: 3, cause: 'fire', mending: true, progress: 17 }));
+    expect(heights(t, 'new-timber').filter((y) => y >= t.top - 0.5).length).toBeGreaterThan(0);
   });
 });

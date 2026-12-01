@@ -32,7 +32,7 @@ import { hash } from '@/core/rand';
 import type { Edit, Terrain, World } from '@/core/world';
 import type { LifeRuntime } from '@/life/api';
 import { createLife } from '@/life/runtime';
-import { mischiefOf } from '@/life/mischief/director';
+import { mischiefGap, mischiefOf } from '@/life/mischief/director';
 import { raidsOf } from '@/life/raid/raids';
 import { applyCalendar } from '@/life/season';
 import { createSignals, type TownSignals } from '@/life/signals';
@@ -169,6 +169,8 @@ autosave.enabled = !scn && !visiting;
  */
 let busyFrames = 0;
 let lastDressed = -Infinity;
+/** What the last dressing took, ms (while a town grows or burns, a dear one comes less often). */
+let dressCost = 0;
 /** Mischief's edit is being shown: its changed buildings are redrawn a few a frame, not all in this one. */
 let fromMischief = false;
 let ghostQueued = false;
@@ -177,6 +179,8 @@ let loaderDue = false;
 const BUSY_FRAMES = 3;
 /** Milliseconds of the page's own work on the town since the last frame began. */
 let townWork = 0;
+/** Milliseconds the last frame's drawing spent building mischief's waiting rebuilds. */
+let spreadWork = 0;
 /** When the dressing is worked out: at once, or on a slow device a little after the edit is drawn. */
 const pace = createPace();
 
@@ -222,13 +226,18 @@ gameNow = game;
 const music = createMusic();
 
 const mischief = mischiefOf(view.stage);
+/** What writing one of mischief's edits into the town costs here, ms (smoothed): the town worked out again, redrawn, life told. */
+let mischiefCost = 0;
 /** Runs one of mischief's edits with its rebuilds spread over frames. */
 const spreading = (run: () => void): void => {
   fromMischief = true;
+  const t = performance.now();
   try {
     run();
   } finally {
     fromMischief = false;
+    mischiefCost = mischiefCost * 0.7 + (performance.now() - t) * 0.3;
+    mischief.editGap = mischiefGap(mischiefCost);
   }
 };
 mischief.connect({
@@ -629,7 +638,10 @@ function frame(now: number): void {
     const pose = `${c.yaw}|${c.pitch}|${c.zoom}|${c.target.join(',')}`;
     const moving = pose !== lastPose || (ui?.fly.active ?? false);
     lastPose = pose;
-    const next = governor.frame(now - last, moving, busyFrames > 0, townWork);
+    // A frame that built some of what mischief left waiting is judged without that work (a few ms, held to a
+    // budget): it was left out altogether, and a fire lasts minutes, every frame of it with rebuilds waiting,
+    // so a view too sharp to draw all those flames and ruins stayed too sharp until the fire was out.
+    const next = governor.frame(now - last - spreadWork, moving, busyFrames > 0, townWork);
     if (next !== null) {
       view.setQuality?.(next);
       if (qualities[next]?.rough) slowDevice();
@@ -648,7 +660,7 @@ function frame(now: number): void {
   // On a slow device the dressing waits for the piece to be drawn first, and takes only a share of the time;
   // and while a town grows it follows a few times a second, not after every piece.
   const dressFrom = performance.now();
-  const ready = pace.due(dressFrom) && dressDue(now, lastDressed, (ui?.growth.active ?? false) || mischief.busy) ? game.poll() : null;
+  const ready = pace.due(dressFrom) && dressDue(now, lastDressed, (ui?.growth.active ?? false) || mischief.busy, dressCost) ? game.poll() : null;
   if (ready) {
     lastDressed = now;
     busyFrames = BUSY_FRAMES;
@@ -658,6 +670,7 @@ function frame(now: number): void {
     ui?.dressed(ready.dressing, ready.shape);
     const t = performance.now();
     pace.done(t, t - dressFrom);
+    dressCost = t - dressFrom;
     townWork += t - dressFrom;
     // The ghost's shaders are linked once, while idle, not on the first hover over the town.
     if (!ghostQueued) {
@@ -681,9 +694,8 @@ function frame(now: number): void {
   mischief.flush();
   mischief.holdEdits = false;
   ui?.beforeRender();
-  // A frame that rebuilds what mischief left waiting says nothing of how fast the page draws either.
-  if (view.pending() > 0) busyFrames = Math.max(busyFrames, 1);
   render();
+  spreadWork = view.spreadMs?.() ?? 0;
   // The loading drawing goes when the dressed town is on screen (on Windows the view may still be waiting for its shaders).
   if (ready) loaderDue = true;
   if (loaderDue && view.started?.() !== false) {

@@ -10,7 +10,7 @@ import { emptyWorld } from '@/world/world';
 import type { InstanceHandle, LifeStage } from '../api';
 import { createLife } from '../runtime';
 import { createSignals } from '../signals';
-import { mischiefOf } from './director';
+import { mischiefGap, mischiefOf } from './director';
 import mischiefSystem from './mischief.system';
 import nukeSystem from './nuke.system';
 
@@ -96,5 +96,38 @@ describe('flames and a late roof', () => {
     for (let i = 0; i < 6; i++) life.update(signals.advance(0.05));
     expect(placed).toBeGreaterThan(first);
     expect(build.mock.calls.length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('a gap between writes (a big town)', () => {
+  test("a fire's damage is written at most once a gap, and none of it is lost", () => {
+    const t = town();
+    let ms = 0;
+    t.d.now = () => ms;
+    t.d.editGap = 450;
+    const at: number[] = [];
+    t.d.ignite(key(14, 1, 20));
+    let last = t.edits();
+    for (let i = 0; i < 600; i++) {
+      ms += 100;
+      t.frame(false);
+      if (t.edits() !== last) at.push(ms);
+      last = t.edits();
+    }
+    expect(at.length).toBeGreaterThan(2);
+    for (let i = 1; i < at.length; i++) expect(at[i]! - at[i - 1]!).toBeGreaterThanOrEqual(450);
+    // Then quiet: everything the fire did is in the town.
+    for (let i = 0; i < 10; i++) {
+      ms += 1000;
+      t.frame(false);
+    }
+    expect(t.d.engine.busy).toBe(false);
+    expect(t.d.engine.takeEdits()).toEqual([]);
+  });
+
+  test('mischiefGap: every frame in a small town, at most half a second in a big one', () => {
+    expect(mischiefGap(2)).toBe(0);
+    expect(mischiefGap(20)).toBe(100);
+    expect(mischiefGap(400)).toBe(500);
   });
 });
