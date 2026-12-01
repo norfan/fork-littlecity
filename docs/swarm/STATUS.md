@@ -2595,3 +2595,25 @@ town, governor on, live → this: 27.5 → 38.4 fps over a minute, peak
 13.8 → 32.5, it no longer falls to the roughest level. `tools/perf.mjs
 --eval` lights fires from the command line. Derek tried the preview: "this
 is good, bundle it into next deployable batch". On `main`; not live.
+
+**2026-11-30, 21:48 PST: live is the build from `1e92ef6d`** (bundle
+`app-DL5uM23A.js`), published by the orchestrator after Derek tried
+the preview and said "looks good deploy and merge". It is the
+previous live build `ac44d172` plus: houses, marble, plazas, gardens
+and fields stretch into a square up to six across (arches, fences,
+walls, docks and paths stay lines; pillars, towers and lighthouses go
+up; Auto has no size); a run or square is placed in one pass (the lag
+spike he reported: 283 → 50 ms in `grown-harbour`). Branch
+`preview/square-extend` on yaoderek/littlecity.io; gate 46583244733
+green on that exact commit (unit 2,755; browser 169, the touch-orbit
+test on a retry). Checked: gh-pages said `ac44d172` right before; the
+home page, the bundle, /guide/, /about/, /zh/ and the sitemap answer
+200; the analytics key and 158 clip files are in the build; the new
+hint text is in the bundle served. Merged into `main` with no
+conflicts (typecheck, unit `src/ui`, `game.test.ts` and translations
+pass there). Along the way: the new houses-square browser test first
+built from a spot that was not always clear on the GitHub runner;
+moved to the fence test's column. **Open with Derek:** whether Auto
+should grow as a square too (it would take the mouse wheel from the
+zoom when the game opens), and Dock as a square for quays. **Base the
+next release on `site/preview/square-extend` (`1e92ef6d`).**
