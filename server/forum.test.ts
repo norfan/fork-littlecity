@@ -686,6 +686,64 @@ describe('pages', () => {
     expect((await call('GET', `/v1/posts/${id}`)).status).toBe(404);
   });
 
+  test('full power: set likes and copies (kept through a recount), edit a caption and a comment, set when a post was posted, comment as any name, delete ticked comments, rename, delete everything by a player', async () => {
+    const mira = await player('mira');
+    const tom = await player('tom');
+    const id = await posted(mira.secret, { caption: 'harbour' });
+    await call('PUT', `/v1/posts/${id}/like`, { secret: tom.secret });
+    const c1 = (await call('POST', `/v1/posts/${id}/comments`, { secret: tom.secret, body: { text: 'nice' } })).json.id as string;
+    const c2 = (await call('POST', `/v1/posts/${id}/comments`, { secret: tom.secret, body: { text: 'spam spam' } })).json.id as string;
+    const c3 = (await call('POST', `/v1/posts/${id}/comments`, { secret: tom.secret, body: { text: 'more spam' } })).json.id as string;
+    const { cookie, csrf } = await adminCookie();
+    const act = async (action: string, fields: Record<string, string | string[]>) => {
+      const body = new URLSearchParams({ csrf });
+      for (const [k, v] of Object.entries(fields)) for (const one of [v].flat()) body.append(k, one);
+      const r = await fetch(`${srv.url}/admin/${action}`, { method: 'POST', body: body.toString(), headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, redirect: 'manual' });
+      return r;
+    };
+    const get = async () => (await call('GET', `/v1/posts/${id}`)).json;
+    const page = (q: string) => fetch(`${srv.url}/admin${q}`, { headers: { cookie } }).then((r) => r.text());
+
+    // Likes and copies by hand; a recount (a comment deleted) keeps them; a real like still adds one.
+    expect((await act('set-likes', { id, n: '500', back: `/admin?view=posts&sort=top` })).headers.get('location')).toBe('/admin?view=posts&sort=top');
+    await act('set-copies', { id, n: '12' });
+    expect(await get()).toMatchObject({ likes: 500, copies: 12 });
+    await act('delete-comment', { id: c1 });
+    expect(await get()).toMatchObject({ likes: 500, copies: 12, comments: 2 });
+    await call('PUT', `/v1/posts/${id}/like`, { secret: mira.secret });
+    expect((await get()).likes).toBe(501);
+    await act('set-likes', { id, n: '3' });
+    expect((await get()).likes).toBe(3);
+    // Edits: the caption, a comment, when it was posted; an empty comment edit deletes it.
+    await act('set-caption', { id, text: '  我的港口 <b>  ' });
+    expect((await get()).caption).toBe('我的港口 <b>');
+    await act('set-comment', { id: c2, text: 'edited' });
+    expect((await get()).commentList.map((c: { text: string }) => c.text)).toEqual(['edited', 'more spam']);
+    await act('set-time', { id, hours: '5' });
+    expect(clock - (await get()).created).toBe(5 * 3600_000);
+    // Comment as any name; the same name again is the same player.
+    await act('comment-as', { id, name: '小满', text: '绝了' });
+    await act('comment-as', { id, name: '小满', text: '再来' });
+    const list = (await get()).commentList as { name: string; text: string; id: string }[];
+    expect(list.slice(-2).map((c) => `${c.name}:${c.text}`)).toEqual(['小满:绝了', '小满:再来']);
+    // Ticked comments go at once.
+    await act('delete-comments', { ids: [c2, c3] });
+    expect((await get()).commentList.map((c: { text: string }) => c.text)).toEqual(['绝了', '再来']);
+    // Rename, and everything by a player.
+    await act('rename', { id: tom.id, name: 'tommy' });
+    expect(await page(`?view=players&q=${tom.id}`)).toContain('value="tommy"');
+    const theirs = await posted(tom.secret, { caption: 'tom town' });
+    await act('delete-everything', { id: tom.id });
+    expect((await call('GET', `/v1/posts/${theirs}`)).status).toBe(404);
+    expect((await call('GET', `/v1/posts/${id}`)).status).toBe(200);
+    // The lists: posts by likes, comments of one post, players by name.
+    expect(await page('?view=posts&sort=top')).toContain('Most liked posts');
+    expect(await page(`?view=comments&post=${id}`)).toContain('绝了');
+    expect(await page('?view=players&q=%E5%B0%8F%E6%BB%A1')).toContain('小满');
+    // A back address outside the admin page is not followed.
+    expect((await act('set-likes', { id, n: '1', back: 'https://evil.example/' })).headers.get('location')).toBe('/admin');
+  });
+
   test('ten wrong passwords and the address waits', async () => {
     for (let i = 0; i < 10; i++) await fetch(`${srv.url}/admin/login`, { method: 'POST', body: 'password=guess' });
     const r = await fetch(`${srv.url}/admin/login`, { method: 'POST', body: 'password=open+sesame', redirect: 'manual' });

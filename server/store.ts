@@ -7,6 +7,8 @@
 // Moving the server is copying the folder. Every query is parameterised. A post's likes, comments
 // and copies are kept as counts on the post, changed in the same transaction as the row they count,
 // and counted again from the rows (leaving out blocked players) when someone is blocked or unblocked.
+// Derek can set a post's like and copy counts by hand (the admin page): what he adds or takes away is kept
+// apart (likes_extra, copies_extra) and added to the rows' count, so a recount keeps his number.
 // A player's secret is kept only as its SHA-256 (it is 32 random bytes: no slow hash is needed).
 
 import { createHash, randomBytes } from 'node:crypto';
@@ -135,6 +137,10 @@ export class Store {
     this.db = new DatabaseSync(join(dir, 'forum.db'));
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
     this.db.exec(SCHEMA);
+    // Added 2026-11-30 (the admin page's hand-set counts); a database from before gets the columns on start.
+    const columns = new Set(this.all<{ name: string }>('PRAGMA table_info(posts)').map((c) => c.name));
+    if (!columns.has('likes_extra')) this.db.exec('ALTER TABLE posts ADD COLUMN likes_extra INTEGER NOT NULL DEFAULT 0');
+    if (!columns.has('copies_extra')) this.db.exec('ALTER TABLE posts ADD COLUMN copies_extra INTEGER NOT NULL DEFAULT 0');
   }
 
   close(): void {
@@ -393,9 +399,9 @@ export class Store {
   recount(post: string): void {
     this.run(
       `UPDATE posts SET
-         likes = (SELECT COUNT(*) FROM likes l JOIN players x ON x.id = l.player WHERE l.post = posts.id AND x.blocked = 0),
+         likes = MAX(0, likes_extra + (SELECT COUNT(*) FROM likes l JOIN players x ON x.id = l.player WHERE l.post = posts.id AND x.blocked = 0)),
          comments = (SELECT COUNT(*) FROM comments c JOIN players x ON x.id = c.player WHERE c.post = posts.id AND x.blocked = 0),
-         copies = (SELECT COUNT(*) FROM copies k JOIN players x ON x.id = k.player WHERE k.post = posts.id AND x.blocked = 0)
+         copies = MAX(0, copies_extra + (SELECT COUNT(*) FROM copies k JOIN players x ON x.id = k.player WHERE k.post = posts.id AND x.blocked = 0))
        WHERE id = ?`, post);
   }
 
@@ -409,6 +415,91 @@ export class Store {
       for (const t of touched) this.recount(t.post);
       return true;
     });
+  }
+
+  /** Sets a post's like or copy count by hand: the difference from the rows' count is kept, so a recount keeps it. */
+  setCount(post: string, what: 'likes' | 'copies', n: number): boolean {
+    return this.tx(() => {
+      const table = what === 'likes' ? 'likes' : 'copies';
+      const real = this.one<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table} r JOIN players x ON x.id = r.player WHERE r.post = ? AND x.blocked = 0`, post)?.n ?? 0;
+      return this.run(`UPDATE posts SET ${what} = ?, ${what}_extra = ? WHERE id = ?`, n, n - real, post) > 0;
+    });
+  }
+
+  setCaption(post: string, caption: string): boolean {
+    return this.run('UPDATE posts SET caption = ? WHERE id = ?', caption, post) > 0;
+  }
+
+  /** When a post says it was posted. */
+  setPostTime(post: string, created: number): boolean {
+    return this.run('UPDATE posts SET created = ? WHERE id = ?', created, post) > 0;
+  }
+
+  setCommentText(id: string, text: string): boolean {
+    return this.run('UPDATE comments SET text = ? WHERE id = ?', text, id) > 0;
+  }
+
+  /** Deletes every post and comment of a player (their likes and copies too); the player stays, blocked or not. */
+  deleteEverythingBy(player: string): { posts: number; comments: number } {
+    const posts = this.all<{ id: string }>('SELECT id FROM posts WHERE player = ?', player);
+    for (const p of posts) this.deletePost(p.id);
+    return this.tx(() => {
+      const touched = this.all<{ post: string }>('SELECT post FROM likes WHERE player = ? UNION SELECT post FROM comments WHERE player = ? UNION SELECT post FROM copies WHERE player = ?', player, player, player);
+      const comments = this.run('DELETE FROM comments WHERE player = ?', player);
+      this.run('DELETE FROM likes WHERE player = ?', player);
+      this.run('DELETE FROM copies WHERE player = ?', player);
+      for (const t of touched) this.recount(t.post);
+      return { posts: posts.length, comments };
+    });
+  }
+
+  /** Posts for the admin page: every post (blocked players' too), newest or most liked first, matching a search of caption, name or id. */
+  adminPosts(opts: { q: string; sort: 'new' | 'top'; limit: number; offset: number }): { rows: (PostRow & { player_blocked: number })[]; total: number } {
+    const where = opts.q ? 'WHERE (p.caption LIKE ? ESCAPE \'\\\' OR pl.name LIKE ? ESCAPE \'\\\' OR p.id = ? OR p.player = ?)' : '';
+    const like = `%${opts.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const args = opts.q ? [like, like, opts.q, opts.q] : [];
+    const order = opts.sort === 'top' ? 'p.likes DESC, p.created DESC, p.id DESC' : 'p.created DESC, p.id DESC';
+    const rows = this.all<PostRow & { player_blocked: number }>(`SELECT ${POST_COLUMNS}, pl.blocked AS player_blocked FROM ${POST_FROM} ${where} ORDER BY ${order} LIMIT ? OFFSET ?`, ...args, opts.limit, opts.offset);
+    const total = this.one<{ n: number }>(`SELECT COUNT(*) AS n FROM ${POST_FROM} ${where}`, ...args)!.n;
+    return { rows, total };
+  }
+
+  /** Comments for the admin page: every comment, newest first, on one post, by one player, or matching a search of text or name. */
+  adminComments(opts: { post?: string; player?: string; q: string; limit: number; offset: number }): { rows: (CommentRow & { blocked: number; caption: string | null })[]; total: number } {
+    const conds: string[] = [];
+    const args: SQLInputValue[] = [];
+    if (opts.post) {
+      conds.push('c.post = ?');
+      args.push(opts.post);
+    }
+    if (opts.player) {
+      conds.push('c.player = ?');
+      args.push(opts.player);
+    }
+    if (opts.q) {
+      const like = `%${opts.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+      conds.push('(c.text LIKE ? ESCAPE \'\\\' OR pl.name LIKE ? ESCAPE \'\\\')');
+      args.push(like, like);
+    }
+    const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+    const from = 'comments c JOIN players pl ON pl.id = c.player LEFT JOIN posts p ON p.id = c.post';
+    const rows = this.all<CommentRow & { blocked: number; caption: string | null }>(
+      `SELECT c.id, c.post, c.player, pl.name, c.text, c.created, pl.blocked, p.caption FROM ${from} ${where} ORDER BY c.created DESC, c.id DESC LIMIT ? OFFSET ?`, ...args, opts.limit, opts.offset);
+    const total = this.one<{ n: number }>(`SELECT COUNT(*) AS n FROM ${from} ${where}`, ...args)!.n;
+    return { rows, total };
+  }
+
+  /** Players for the admin page, with what they have done, newest first, matching a search of name or id. */
+  adminPlayers(opts: { q: string; limit: number; offset: number }): { rows: (PlayerRow & { posts: number; comments: number; likes: number })[]; total: number } {
+    const where = opts.q ? 'WHERE (pl.name LIKE ? ESCAPE \'\\\' OR pl.id = ?)' : '';
+    const args = opts.q ? [`%${opts.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`, opts.q] : [];
+    const rows = this.all<PlayerRow & { posts: number; comments: number; likes: number }>(
+      `SELECT pl.id, pl.name, pl.created, pl.blocked, pl.seen_forum, pl.seen_mine,
+         (SELECT COUNT(*) FROM posts WHERE player = pl.id) AS posts, (SELECT COUNT(*) FROM comments WHERE player = pl.id) AS comments,
+         (SELECT COUNT(*) FROM likes WHERE player = pl.id) AS likes
+       FROM players pl ${where} ORDER BY pl.created DESC, pl.id DESC LIMIT ? OFFSET ?`, ...args, opts.limit, opts.offset);
+    const total = this.one<{ n: number }>(`SELECT COUNT(*) AS n FROM players pl ${where}`, ...args)!.n;
+    return { rows, total };
   }
 
   newestPosts(limit: number): (PostRow & { player_blocked: number })[] {
