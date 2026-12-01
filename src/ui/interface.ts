@@ -44,7 +44,7 @@ import { clampLength, createScrollSteps, growthOf, maxLengthOf, planRun, type Ru
 import { createMarkers } from './markers';
 import { COFFEE_URL, createMenu } from './menu';
 import { createTownsSheet, type TownsHost } from './towns';
-import { createForumButton, FORUM_URL, forumGuideSection, readIdentity, type ForumAppHost, type ForumButton } from './forum-button';
+import { createForumButton, FORUM_URL, forumGuideSection, type ForumAppHost, type ForumButton } from './forum-button';
 import { faceZone, pickCell, type Pick } from './pick';
 import { allPieceIds, DRAWER_IDS, drawerItems, isLandTool, isMischiefTool, isToolId, paintsRuns, trayItem, type DrawerId, type ItemId } from './pieces';
 import { createMischiefTools, HINTS_KEY as MISCHIEF_HINTS_KEY } from './mischief';
@@ -740,27 +740,37 @@ export function createInterface(host: InterfaceHost): Interface {
           changed: (open) => void root.classList.toggle('lc-forum-open', open),
         })
       : null;
-  // After about ten pieces put down by hand, once in this browser: "Nice town! Share it with Global
-  // Village?" (Derek, 2026-11-27). Not for a player who has already posted, and never over somebody
-  // else's town, a town growing, or the forum itself: then it waits for the next piece.
-  const NUDGE_KEY = 'lc:forum-nudge';
+  // After ten pieces put down by hand in a town: "Nice town! Share it with Global Village?" (Derek, 2026-11-27),
+  // once for every town (Derek, 2026-11-30: "on every new town"). A town is known by its island's seed, which
+  // stays the same from the first piece to the last and across reloads; a new island has a new one. Never
+  // over somebody else's town, a town growing, or the forum itself: then it waits for the next piece.
+  const NUDGE_KEY = 'lc:forum-nudge-towns';
   const NUDGE_AFTER = 10;
-  let handPieces = 0;
-  let nudged = ((): boolean => {
+  const NUDGE_KEEP = 200;
+  let nudgedTowns: string[] = ((): string[] => {
     try {
-      return store?.getItem(NUDGE_KEY) === '1' || readIdentity(store)?.posted === true;
+      const v = JSON.parse(store?.getItem(NUDGE_KEY) ?? '[]') as unknown;
+      return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(-NUDGE_KEEP) : [];
     } catch {
-      return false;
+      return [];
     }
   })();
+  let handTown = '';
+  let handPieces = 0;
   const forumNudge = (): void => {
-    if (!forum || nudged || ++handPieces < NUDGE_AFTER) return;
+    if (!forum) return;
+    const town = String(host.game.world.seed);
+    if (town !== handTown) {
+      handTown = town;
+      handPieces = 0;
+    }
+    if (nudgedTowns.includes(town) || ++handPieces < NUDGE_AFTER) return;
     if ((host.visiting?.() ?? false) || growth.active || fly.active || forum.isOpen || (towns?.isOpen ?? false)) return;
-    nudged = true;
+    nudgedTowns = [...nudgedTowns, town].slice(-NUDGE_KEEP);
     try {
-      store?.setItem(NUDGE_KEY, '1');
+      store?.setItem(NUDGE_KEY, JSON.stringify(nudgedTowns));
     } catch {
-      // No storage: it may ask once more next visit.
+      // No storage: it may ask again for this town next visit.
     }
     track('forum_nudge', { action: 'shown' });
     feedback.banner(t('Nice town! Share it with Global Village?'), [

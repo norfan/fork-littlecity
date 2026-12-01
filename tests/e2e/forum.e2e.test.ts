@@ -388,7 +388,7 @@ describe('Global Village', () => {
     expect(pageErrors(errors)).toEqual([]);
   });
 
-  test('after ten pieces put down by hand: "Nice town! Share it with Global Village?", once; Post my town opens the dialog', async () => {
+  test('after ten pieces put down by hand: "Nice town! Share it with Global Village?", once a town; Post my town opens the dialog; a new island asks again', async () => {
     const { page, errors } = await player('&seed=13&gen=1', null);
     const box = page.viewportSize()!;
     /** Clicks about the middle of the window until `n` more pieces are down. */
@@ -408,12 +408,18 @@ describe('Global Village', () => {
     await page.waitForSelector('[data-forum="pub-caption"]');
     await page.click('[data-forum="pub-cancel"]');
     await page.keyboard.press('Escape');
-    // Once in a browser: not again after more pieces, nor on the next visit.
+    // Once a town: not again after more pieces, nor on the next visit to the same town.
     await place(3);
     expect(await page.locator('[data-ui="banner"]:has-text("Nice town!")').count()).toBe(0);
     await again(page);
     await place(11);
     expect(await page.locator('[data-ui="banner"]:has-text("Nice town!")').count()).toBe(0);
+    // A new island is a new town: it asks again after its own ten pieces.
+    await again(page, '&seed=14&gen=1');
+    await place(9);
+    expect(await page.locator('[data-ui="banner"]:has-text("Nice town!")').count()).toBe(0);
+    await place(1);
+    await page.waitForSelector('[data-ui="banner"]:has-text("Nice town! Share it with Global Village?")');
     expect(pageErrors(errors)).toEqual([]);
   });
 
