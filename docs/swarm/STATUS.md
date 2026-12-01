@@ -2485,3 +2485,15 @@ fix for opening another town (`fix/land-ghost`, `fd2be21c`, waiting for
 Derek) and the camera drag lock (`feat/camera-lock`, Derek still
 deciding; he hates snapping). **Base the next release on `main`
 (`69fa103c` or later).**
+
+**2026-11-30, ~17:10 PST: live is the build from `fd2be21c`** (bundle
+`app-Besi2PTU.js`) = live `69fa103c` + the land-slab fix: opening another
+town (a Global Village visit, My towns, a new island) no longer leaves the
+old town's moving land (raised or dug columns settling) standing over it as
+slabs for minutes; the motions end when the town's clock starts again or a
+different island comes (`src/render/ground-motion.ts`, test beside it).
+Shipped on my own judgement under Derek's standing permission for obvious
+bad bugs (2026-11-30). Gate green on `fd2be21c`; reproduced on
+littlecity.io before (land changed in the stadium town, then its post
+opened: slabs over the west stand) and clean after. On `main` as a
+cherry-pick. **Base the next release on `main`.**
