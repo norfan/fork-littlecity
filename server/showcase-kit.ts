@@ -24,6 +24,8 @@ export interface ShowcaseTown {
   /** The season and weather the picture is taken in (summer under a clear sky when not given). */
   season?: 'spring' | 'summer' | 'autumn' | 'winter';
   weather?: 'clear' | 'snow';
+  /** The time of day the picture is taken at (held there while the town is on screen); day when not given. */
+  time?: 'day' | 'dusk' | 'night' | 'dawn';
   blocks: number;
 }
 
@@ -85,6 +87,7 @@ export interface Made {
   camera: CameraPose;
   season?: ShowcaseTown['season'];
   weather?: ShowcaseTown['weather'];
+  time?: ShowcaseTown['time'];
 }
 export interface Recipe {
   id: string;
