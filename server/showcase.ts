@@ -8,6 +8,9 @@ import { columnIndex, SIZE_X } from '@/core/grid';
 import { decodeTown, encodeTown } from '@/world/save';
 import { ART } from './showcase-art';
 import { CHINA } from './showcase-china';
+import { CN_CLASSIC } from './showcase-cn-classic';
+import { CN_TALL } from './showcase-cn-tall';
+import { CN_TRENDS } from './showcase-cn-trends';
 import { FANTASY } from './showcase-fantasy';
 import { C, attempt, dice, dist, each, HI, island, LO, ring, TOP, type Made, type Recipe, type ShowcaseTown } from './showcase-kit';
 import { MARBLE } from './showcase-marble';
@@ -559,6 +562,16 @@ const RECIPES: readonly Recipe[] = [
  * titles; and several left without a name, which the game posts as Anonymous in the poster's own language.
  */
 const FEED: readonly (readonly [id: string, title: string, author: string])[] = [
+  ['lujiazui', '魔都天际线 🌃 东方明珠＋陆家嘴三件套，开瓶器那个洞我抠了好久', '上海小囡'],
+  ['erbin', '尔滨你让我感到陌生 ❄️ 南方小土豆请上滑梯', '南方小土豆'],
+  ['canton-tower', '小蛮腰 💃', '广州靓仔'],
+  ['hongyadong', '8D魔幻山城！轻轨真的从楼里穿过去了 🚇', '重庆崽儿'],
+  ['cctv', '大裤衩 👖 复刻成功', '北漂十年'],
+  ['forbidden-city', '故宫的秋天 🍂', '朕知道了'],
+  ['neijuan', '内卷 vs 躺平', '打工人'],
+  ['cunchao', '村超yyds ⚽ 全村都来看球了', '贵州老表'],
+  ['potala', '布达拉宫，日落时分', '格桑花'],
+  ['zibo', '进淄赶烤 🍢 小饼卷一切', '匿名'],
   ['upside-down', '거꾸로 뒤집힌 마을 🙃 이게 왜 됨?', '도윤'],
   ['tulou', '福建土楼，四菜一汤 🍲', '老王'],
   ['sky-village', '하늘 위의 마을 ☁️ 어떻게 서 있는 거지??', '민지'],
@@ -609,7 +622,7 @@ const FEED: readonly (readonly [id: string, title: string, author: string])[] = 
  * the feed's first card comes last. Throws if a town does not survive its own code, or has no place in the feed.
  */
 export function showcase(only?: readonly string[]): ShowcaseTown[] {
-  const recipes = new Map([...RECIPES, ...ART, ...STONE, ...WATER, ...MARBLE, ...CHINA, ...WONDERS, ...FANTASY, ...SEASONS].map((r) => [r.id, r]));
+  const recipes = new Map([...RECIPES, ...ART, ...STONE, ...WATER, ...MARBLE, ...CHINA, ...WONDERS, ...FANTASY, ...SEASONS, ...CN_TALL, ...CN_CLASSIC, ...CN_TRENDS].map((r) => [r.id, r]));
   // A town not yet given its place and title in the feed goes first, under its working title.
   const feed = [...[...recipes.values()].filter((r) => !FEED.some(([f]) => f === r.id)).map((r) => [r.id, r.title, 'Little City'] as const), ...FEED];
   const out: ShowcaseTown[] = [];
@@ -617,14 +630,14 @@ export function showcase(only?: readonly string[]): ShowcaseTown[] {
     if (only && only.length > 0 && !only.includes(id)) continue;
     const r = recipes.get(id);
     if (!r) throw new Error(`${id}: in the feed list, but no such town`);
-    const { b, camera, season, weather } = r.make();
+    const { b, camera, season, weather, time } = r.make();
     const code = encodeTown(b.world);
     const back = decodeTown(code);
     if (!back.ok) throw new Error(`${id}: its code does not open: ${back.reason}`);
     if (back.world.blocks.size !== b.world.blocks.size || back.world.floors.size !== b.world.floors.size || back.world.edges.size !== b.world.edges.size) {
       throw new Error(`${id}: its code opens to a different town`);
     }
-    out.push({ id, title, author, code, camera, ...(season ? { season } : {}), ...(weather ? { weather } : {}), blocks: b.world.blocks.size });
+    out.push({ id, title, author, code, camera, ...(season ? { season } : {}), ...(weather ? { weather } : {}), ...(time ? { time } : {}), blocks: b.world.blocks.size });
   }
   return out;
 }

@@ -35,6 +35,7 @@ const address = (t) => `${game}/?season=${t.season ?? 'summer'}&weather=${t.weat
 
 async function ready(page, t) {
   await page.waitForFunction(() => globalThis.__lc?.view && globalThis.__lc.world().blocks, null, { timeout: 120_000 });
+  if (t.time) await page.evaluate((time) => globalThis.__lc.signals.hold(time), t.time);
   await page.evaluate((camera) => globalThis.__lc.view.setCamera(camera), t.camera);
   await page.waitForTimeout(settle);
   await page.evaluate((camera) => globalThis.__lc.view.setCamera(camera), t.camera);
