@@ -102,9 +102,42 @@ describe('desktop: held length', () => {
     expect(errors).toEqual([]);
   });
 
+  test('scrolling grows a square of houses, one click places them all, one undo takes them all away; no wider than 6', async () => {
+    const { page, errors } = await open();
+    // The piece in hand at the start (Auto) has no size: the wheel is the zoom's.
+    expect(await debug(page, 'length')).toBeNull();
+    await pick(page, 'house');
+    expect(await debug(page, 'length')).toBe(1);
+    expect(await page.getAttribute('[data-ui="length"]', 'aria-label')).toBe('Size');
+
+    const [x, y] = await ground(page, 30, 30);
+    await page.mouse.move(x, y);
+    await page.waitForFunction('window.__lc.ui.debug().ghost !== null');
+    const before = await zoom(page);
+    for (let i = 0; i < 2; i++) await notch(page);
+    await page.waitForFunction('window.__lc.ui.debug().run === 9');
+    expect(await debug(page, 'length')).toBe(3);
+    expect(await page.textContent('[data-ui="run-count"]')).toBe('9');
+    expect(await zoom(page)).toBe(before);
+    const blocks = await count(page);
+
+    await page.mouse.click(x, y);
+    await page.waitForFunction(`window.__lc.world().blocks.size === ${blocks + 9}`);
+    const kinds = await js<(string | null)[]>(page, `[29, 30, 31].flatMap((x) => [29, 30, 31].map((z) => window.__lc.world().blocks.get(x | (z << 6) | (1 << 12))?.kind ?? null))`);
+    expect(kinds).toEqual(Array(9).fill('house'));
+    await page.keyboard.press('ControlOrMeta+z');
+    expect(await count(page)).toBe(blocks);
+
+    // Six across is the widest, as for the land brush.
+    for (let i = 0; i < 8; i++) await notch(page);
+    await page.waitForFunction('window.__lc.ui.debug().length === 6');
+    expect(await page.isDisabled('[data-ui="length-more"]')).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
   test('scroll zooms when the piece has no length; Ctrl + scroll always zooms', async () => {
     const { page, errors } = await open();
-    await pick(page, 'house');
+    await pick(page, 'stairs');
     expect(await debug(page, 'length')).toBeNull();
     expect(await page.isHidden('[data-ui="length"]')).toBe(true);
     const [x, y] = await ground(page, 24, 28);

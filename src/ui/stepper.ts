@@ -10,7 +10,7 @@ import { MAX_LENGTH } from './length';
 export interface Stepper {
   readonly el: HTMLElement;
   /** Shows the length, or hides the stepper when the selected piece has none. `max` is the longest it goes. */
-  show(length: number | null, max?: number, label?: 'Length' | 'Brush'): void;
+  show(length: number | null, max?: number, label?: 'Length' | 'Brush' | 'Size'): void;
   /** A small note above the stepper saying what it (and scrolling) does, or null to take it away. */
   hint(text: string | null): void;
 }
@@ -33,11 +33,13 @@ export function createStepper(change: (by: number) => void): Stepper {
       if (length === null) return;
       value.textContent = String(length);
       const brush = label === 'Brush';
-      value.setAttribute('aria-label', brush ? t('Brush {n}', { n: length }) : t('Length {n}', { n: length }));
-      root.setAttribute('aria-label', brush ? t('Brush') : t('Length'));
-      root.title = brush ? t('Brush: scroll over the island, or press − and +') : t('Length: scroll over the island, or press − and +');
-      less.setAttribute('aria-label', brush ? t('Narrower') : t('Shorter'));
-      more.setAttribute('aria-label', brush ? t('Wider') : t('Longer'));
+      // A square of pieces (houses, marble, a plaza): its side, the way the brush has a width.
+      const size = label === 'Size';
+      value.setAttribute('aria-label', brush ? t('Brush {n}', { n: length }) : size ? t('Size {n}', { n: length }) : t('Length {n}', { n: length }));
+      root.setAttribute('aria-label', brush ? t('Brush') : size ? t('Size') : t('Length'));
+      root.title = brush ? t('Brush: scroll over the island, or press − and +') : size ? t('Size: scroll over the island, or press − and +') : t('Length: scroll over the island, or press − and +');
+      less.setAttribute('aria-label', brush || size ? t('Narrower') : t('Shorter'));
+      more.setAttribute('aria-label', brush || size ? t('Wider') : t('Longer'));
       less.disabled = length <= 1;
       more.disabled = length >= max;
     },

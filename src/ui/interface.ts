@@ -40,7 +40,7 @@ import { copyText, download, downloadTown, makePostcard, readTownFile, shareLink
 import type { GestureSink } from './gestures';
 import { createGhostPace, ghostFor, ghostForLand, ghostForRun } from './ghost';
 import { createGuide, type Guide } from './guide';
-import { clampLength, createScrollSteps, growthOf, maxLengthOf, planRun, type Run } from './length';
+import { areaCorner, clampLength, createScrollSteps, growthOf, maxLengthOf, planRun, type Run } from './length';
 import { createMarkers } from './markers';
 import { COFFEE_URL, createMenu } from './menu';
 import { createTownsSheet, type TownsHost } from './towns';
@@ -285,8 +285,9 @@ const LENGTH_HINT_TIMES = 3;
 /** How long the length note stays up, ms. */
 const LENGTH_HINT_MS = 9000;
 /** The note over the stepper the first times a piece with a length is picked: what scrolling (or, on touch, − and +) does. */
-export function lengthHint(growth: 'up' | 'ground' | 'brush', touch: boolean): string {
+export function lengthHint(growth: 'up' | 'ground' | 'area' | 'brush', touch: boolean): string {
   if (growth === 'up') return touch ? t('Tap − and + to make it taller or shorter') : t('Scroll to make it taller or shorter');
+  if (growth === 'area') return touch ? t('Tap − and + to place a bigger or smaller square of them') : t('Scroll to place a bigger or smaller square of them');
   if (growth === 'brush') return touch ? t('Tap − and + to make the brush wider or narrower') : t('Scroll to make the brush wider or narrower');
   return touch ? t('Tap − and + to make it longer or shorter') : t('Scroll to make it longer or shorter');
 }
@@ -956,16 +957,20 @@ export function createInterface(host: InterfaceHost): Interface {
   let shownRun: Run | null = null;
 
   const showCount = (): void => {
-    const n = shownRun?.edits.length ?? 0;
+    const n = shownRun?.placed ?? 0;
     count.toggleAttribute('hidden', !hoverAt || n === 0);
     if (!hoverAt || n === 0) return;
-    const length = heldLength();
-    count.textContent = n < (length ?? 0) ? t('{got} of {all}', { got: n, all: length! }) : String(n);
+    // A line counts its pieces against its length, a square against all its cells.
+    const all = shownRun!.wanted;
+    count.textContent = n < all ? t('{got} of {all}', { got: n, all }) : String(n);
     const r = canvas.getBoundingClientRect();
     count.style.transform = `translate(${Math.round(hoverAt.x + r.left + 16)}px, ${Math.round(hoverAt.y + r.top + 14)}px)`;
   };
 
   const ghostPace = createGhostPace();
+  /** The last square planned for the preview, and what it was planned for. */
+  let areaRunKey = '';
+  let areaRun: Run | null = null;
   let dressedThisFrame = false;
   const updateGhost = (): void => {
     if (placingRun) return;
@@ -985,9 +990,16 @@ export function createInterface(host: InterfaceHost): Interface {
       const length = heldLength();
       if (length !== null && length > 1) {
         // A held run: worked out again only when the target, the direction, the length or the piece changes.
-        const run = planRun(tool(), seen.pick, seen.ctx, length);
+        // A square is many cells to try each frame, so it is planned again only when what it depends on
+        // changes: the world, the piece, the size, the cell pointed at and the corner of it the pointer is in.
+        const area = growthOf(tray.state.item) === 'area';
+        const corner = area ? areaCorner(seen.pick).join() : '';
+        const p = seen.pick;
+        const areaKey = area ? `${worldVersion}|${tray.state.item}|${tray.state.swatch}|${tray.state.style}|${length}|${p.cell}|${p.target}|${p.normal.join()}|${corner}` : '';
+        const run = area && areaKey === areaRunKey && areaRun ? areaRun : planRun(tool(), seen.pick, seen.ctx, length);
+        if (area) [areaRunKey, areaRun] = [areaKey, run];
         shownRun = run;
-        const key = `${worldVersion}|${tray.state.item}|${tray.state.swatch}|${tray.state.style}|${length}|${run.at}|${run.dir}|${JSON.stringify(run.edits[0] ?? run.refusal)}`;
+        const key = `${worldVersion}|${tray.state.item}|${tray.state.swatch}|${tray.state.style}|${length}|${run.at}|${run.dir}|${corner}|${JSON.stringify(run.edits[0] ?? run.refusal)}`;
         if (key === ghostKey) return;
         return ghostNow(() => ghostForRun(run, game), key);
       }
@@ -1010,7 +1022,8 @@ export function createInterface(host: InterfaceHost): Interface {
   // Nothing in hand: no length to set, so the stepper hides and the wheel zooms.
   const heldLength = (): number | null =>
     tray.state.idle || growthOf(tray.state.item) === null ? null : (lengths.get(lengthKey(tray.state.item)) ?? 1);
-  const showStepper = (): void => stepper.show(heldLength(), maxLengthOf(tray.state.item), isLandTool(tray.state.item) ? 'Brush' : 'Length');
+  const showStepper = (): void =>
+    stepper.show(heldLength(), maxLengthOf(tray.state.item), isLandTool(tray.state.item) ? 'Brush' : !tray.state.idle && growthOf(tray.state.item) === 'area' ? 'Size' : 'Length');
   const stepper = createStepper((by) => changeLength(by));
   tray.el.append(stepper.el);
   tray.avoid(stepper.el);
@@ -1817,7 +1830,7 @@ export function createInterface(host: InterfaceHost): Interface {
       markers: markers.cells(),
       sound,
       length: heldLength(),
-      run: shownRun && ghost ? shownRun.edits.length : null,
+      run: shownRun && ghost ? shownRun.placed : null,
       guide: guide.isOpen,
       fly: fly.phase,
       recentring: recentre !== null,
