@@ -110,7 +110,8 @@ describe('desktop: held length', () => {
     expect(await debug(page, 'length')).toBe(1);
     expect(await page.getAttribute('[data-ui="length"]', 'aria-label')).toBe('Size');
 
-    const [x, y] = await ground(page, 30, 30);
+    // The column the fence test builds from: in the middle of the view, clear of the tray and of any note.
+    const [x, y] = await ground(page, 24, 28);
     await page.mouse.move(x, y);
     await page.waitForFunction('window.__lc.ui.debug().ghost !== null');
     const before = await zoom(page);
@@ -123,7 +124,7 @@ describe('desktop: held length', () => {
 
     await page.mouse.click(x, y);
     await page.waitForFunction(`window.__lc.world().blocks.size === ${blocks + 9}`);
-    const kinds = await js<(string | null)[]>(page, `[29, 30, 31].flatMap((x) => [29, 30, 31].map((z) => window.__lc.world().blocks.get(x | (z << 6) | (1 << 12))?.kind ?? null))`);
+    const kinds = await js<(string | null)[]>(page, `[23, 24, 25].flatMap((x) => [27, 28, 29].map((z) => window.__lc.world().blocks.get(x | (z << 6) | (1 << 12))?.kind ?? null))`);
     expect(kinds).toEqual(Array(9).fill('house'));
     await page.keyboard.press('ControlOrMeta+z');
     expect(await count(page)).toBe(blocks);
