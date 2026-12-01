@@ -2468,3 +2468,20 @@ and the new picture answer 200, the analytics key and the forum address
 are in the build, and littlecity.io itself in Chinese at the festival
 shows the lanterns with no page errors. **Base the next release on
 `main` (`c79077ba` or later).**
+
+**2026-11-30, ~16:40 PST: live is the build from `69fa103c`** (bundle
+`app-C4HCRjwC.js`), Derek: "merge and deploy the weather fixes + fields".
+Live `3f20bf40` (the town stats, published by the stats chat) plus:
+games on the courts come often (a new court is played on in seconds, the
+court calls the nearest free residents, two are enough for football, a
+kickabout or basketball, a 15 s rest; somebody set down on a court by
+the Hand calls a game there at any hour), weather picked by hand comes
+in about a second (snow covers in a few), and the Esc hint says "reset
+view" in all nine languages. Gate on GitHub green on `69fa103c` (one
+phone land test failed once, green on rerun). After publishing,
+littlecity.io answers with the new bundle, the hint reads "reset view",
+picked rain is in after 2 s, no page errors. Not in it: the land-slab
+fix for opening another town (`fix/land-ghost`, `fd2be21c`, waiting for
+Derek) and the camera drag lock (`feat/camera-lock`, Derek still
+deciding; he hates snapping). **Base the next release on `main`
+(`69fa103c` or later).**
