@@ -765,6 +765,8 @@ export function createTownView(canvas: HTMLCanvasElement, opts: ViewOptions = {}
   };
   /** Structures drawn at an old hash, oldest first, rebuilt a few a frame by render() (setTown's `spread`). */
   let pending = new Set<StructureId>();
+  /** Milliseconds the last frame spent building what waited (ViewApi.spreadMs). */
+  let spreadMs = 0;
   /** A setTown or setDressing ran since the last frame: that frame does no deferred rebuilding. */
   let busy = false;
   /**
@@ -1544,7 +1546,9 @@ export function createTownView(canvas: HTMLCanvasElement, opts: ViewOptions = {}
       }
       // Mischief's waiting rebuilds, a few a frame, and never in a frame that already rebuilt. A ruin
       // change keeps the generator's anchors, so the dressing is left as it is unless one moved.
+      spreadMs = 0;
       if (!busy && pending.size > 0 && shape) {
+        const spreadFrom = performance.now();
         const plan = shape;
         let moved = false;
         pending = new Set(
@@ -1562,6 +1566,7 @@ export function createTownView(canvas: HTMLCanvasElement, opts: ViewOptions = {}
         rebuildLayout();
         // Output that leans on its neighbours can move an anchor with the cells unchanged: the props follow.
         if (moved && dressing) syncDressing(dressing, true);
+        spreadMs = performance.now() - spreadFrom;
       }
       busy = false;
       // Camera damping runs on life time, which is already clamped to 100 ms a step.
@@ -1847,6 +1852,7 @@ export function createTownView(canvas: HTMLCanvasElement, opts: ViewOptions = {}
       return { drawCalls, triangles, rebuildMs, rebuild: { ...lastSpent }, pending: pending.size };
     },
     pending: () => pending.size,
+    spreadMs: () => spreadMs,
 
     dispose() {
       clearGhost();

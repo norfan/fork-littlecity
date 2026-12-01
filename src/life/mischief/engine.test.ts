@@ -4,9 +4,12 @@ import { describe, expect, test } from 'vitest';
 import { key, type CellKey } from '@/core/grid';
 import type { Edit, Terrain, World } from '@/core/world';
 import { resolveShape } from '@/resolve/index';
-import { flatTerrain, TownBuilder } from '@/scenario';
+import { buildScenario, flatTerrain, TownBuilder } from '@/scenario';
 import { ruinCause, ruinFall, ruinMending, ruinProgress, ruinStage } from '@/world/damage';
-import { applyEdit, emptyWorld } from '@/world/world';
+import { applyEdit, applyEdits, emptyWorld } from '@/world/world';
+import { hash } from '@/core/rand';
+import { findScenario } from '@/scenario/discover';
+import { createStagedResolver } from '@/resolve/staged';
 import { createMischiefEngine, type Env, type MischiefEngine } from './engine';
 
 const EAST_WIND: Env = { wind: () => ({ dirX: 1, dirZ: 0, strength: 0.7 }) };
@@ -228,4 +231,37 @@ describe('knocks and repairs', () => {
     expect(steps).toEqual(['3m7', '3m15', '3m23', '3m31', 'sound', 'sound']);
     expect(sim.world.blocks.get(c)).toEqual(before);
   });
+});
+
+describe('a big fire, the town worked out the quick way', () => {
+  // The engine keeps each flame's neighbours while only damage changes (the quick resolve, src/resolve/ruins.ts
+  // keeps the kinds and structures): the same fire, step for step, as when every change is resolved in full.
+  test('the same fire whether the town is resolved in full or by damage alone', () => {
+    const run = (quick: boolean): number => {
+      const built = buildScenario(findScenario('bench-600')!);
+      const t = built.terrain;
+      let world = built.world;
+      const res = createStagedResolver(t);
+      let shape = quick ? res.update(world) : resolveShape(world, t);
+      const e = createMischiefEngine(7);
+      e.sync(shape);
+      let n = 0;
+      for (const s of shape.structures.values()) if (n++ % 7 === 0) e.ignite(s.cells[0]!);
+      let h = 0;
+      for (let i = 0; i < 600; i++) {
+        const k = i * 0.01;
+        e.step(0.1, { wind: (x, z) => ({ dirX: Math.cos(k + x * 0.01), dirZ: Math.sin(k + z * 0.01), strength: 0.6 + 0.6 * Math.sin(k * 3) }) });
+        if (i % 5 === 0) {
+          const edits = e.takeEdits();
+          for (const ed of edits) h = hash(h, 'cell' in ed ? ed.cell : -1, ed.type === 'setRuin' ? ed.ruin : 0);
+          world = applyEdits(world, t, edits).world;
+          shape = quick ? res.update(world) : resolveShape(world, t);
+          e.sync(shape);
+        }
+        for (const b of e.burning()) h = hash(h, b.cell, Math.round(b.intensity * 1e6));
+      }
+      return h;
+    };
+    expect(run(true)).toBe(run(false));
+  }, 120_000);
 });

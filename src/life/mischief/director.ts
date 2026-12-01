@@ -105,6 +105,15 @@ export type MischiefEvent =
   /** The player pressed undo (after any act was over): a show tied to nothing in the town (a nuke over the sea) ends. */
   | { type: 'undo' };
 
+/**
+ * How long a fire's damage waits between writes into the town (ms), for what one write costs there (ms): a
+ * small town every frame, as before; a big one so that writing takes about a sixth of the time at most, and
+ * never more than half a second between steps of charring (well under one stage of a burning block).
+ */
+export function mischiefGap(costMs: number): number {
+  return costMs < 4 ? 0 : Math.min(500, costMs * 5);
+}
+
 export class Director {
   readonly engine: MischiefEngine;
   /** The stage it was made for (by mischiefOf). */
@@ -476,6 +485,8 @@ export class Director {
     if (!any) return;
     const edits = this.engine.takeEdits();
     if (edits.length === 0) return;
+    // (The engine's edits are all of them: a fire's waiting ones go with the mending, and the gap starts again.)
+    this.lastWrite = this.now();
     if (this.act) this.host?.apply(edits);
     else this.host?.amend(edits);
   }
@@ -486,12 +497,28 @@ export class Director {
    */
   holdEdits = false;
 
+  /**
+   * Milliseconds a fire's damage may wait before it is written into the town (the app sets it from what one
+   * write costs in this town; 0, every frame). Every write works the whole town out again and redraws what
+   * changed: tens of milliseconds in a big town, and a big fire changes some block nearly every frame. The
+   * flames, smoke and glow are drawn every frame regardless; only the charring and falling in come in steps.
+   * A blast's (the shockwave's batches, a crater) never waits.
+   */
+  editGap = 0;
+  /** The clock `editGap` is measured by, in milliseconds. */
+  now: () => number = () => performance.now();
+  private lastWrite = -Infinity;
+  private writeDue(): boolean {
+    return this.editGap <= 0 || this.extra.length > 0 || this.waves.length > 0 || this.now() - this.lastWrite >= this.editGap;
+  }
+
   /** The app, once a frame: hands the engine's edits to the game, and closes the act when all is quiet. */
   flush(): void {
-    if (this.holdEdits) return;
+    if (this.holdEdits || !this.writeDue()) return;
     const edits = [...this.engine.takeEdits(), ...this.extra];
     this.extra = [];
     if (edits.length > 0) {
+      this.lastWrite = this.now();
       if (this.act) this.host?.apply(edits);
       else this.host?.edit(edits);
     }

@@ -30,15 +30,20 @@ export function vert(p: readonly number[], n: readonly number[], c: readonly num
   return v;
 }
 
-/** Every triangle of a mesh as a polygon of three. */
+/**
+ * Every triangle of a mesh as a polygon of three. Their vertices are views into one buffer (seven times
+ * faster than a buffer each: a burning building is cut up again at every step of its damage); each is its
+ * own stretch of it, so changing one changes no other.
+ */
 export function polysOf(mesh: MeshData): Poly[] {
   const n = mesh.position.length / 9;
   const out: Poly[] = new Array(n);
+  const buf = new Float64Array(n * 3 * VERT);
   for (let t = 0; t < n; t++) {
-    const v: Vert[] = [];
+    const v: Vert[] = new Array(3);
     for (let k = 0; k < 3; k++) {
       const i = t * 3 + k;
-      const a = new Float64Array(VERT);
+      const a = buf.subarray(i * VERT, i * VERT + VERT);
       a[0] = mesh.position[i * 3]!;
       a[1] = mesh.position[i * 3 + 1]!;
       a[2] = mesh.position[i * 3 + 2]!;
@@ -50,7 +55,7 @@ export function polysOf(mesh: MeshData): Poly[] {
       a[8] = mesh.color[i * 3 + 2]!;
       a[9] = mesh.edge[i]!;
       a[10] = mesh.sway[i]!;
-      v.push(a);
+      v[k] = a;
     }
     out[t] = { v, pattern: mesh.pattern[t * 3]!, ink: mesh.inkId[t * 3]! };
   }

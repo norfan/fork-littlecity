@@ -182,6 +182,8 @@ export interface TownView {
   stats(): ViewStats;
   /** Added for mischief. ViewStats.pending without making the stats: cheap enough to ask every frame. */
   pending(): number;
+  /** Milliseconds the last frame spent on those waiting rebuilds (held to a budget, src/render/rebuild-budget.ts). */
+  spreadMs?(): number;
   dispose(): void;
 }
 

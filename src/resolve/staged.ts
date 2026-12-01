@@ -13,7 +13,8 @@
 
 import type { Terrain, World } from '@/core/world';
 import type { ResolveOptions } from './engine/api';
-import { resolveDressing, resolveShape } from './index';
+import { dressingRules, resolveShape } from './index';
+import { reshapeRuins, withoutRuinedDressing } from './ruins';
 import type { DressingPlan, ShapePlan, Structure, StructureId } from './plan';
 
 export interface StagedResolver {
@@ -37,11 +38,22 @@ export function createStagedResolver(terrain: Terrain, opts: ResolveOptions = {}
   let dressed = 0;
   // The last ghost preview: placing the piece that was hovered is the same world again.
   let previewed: ShapePlan | null = null;
+  /** A shape made from another by damage alone (reshapeRuins) → the shape whose rules it kept. */
+  const bases = new WeakMap<ShapePlan, ShapePlan>();
+  const baseOf = (s: ShapePlan): ShapePlan => bases.get(s) ?? s;
+  /** The dressing rules' plan and the shape it holds for (with every shape that differs from it only in damage). */
+  let raw: { base: ShapePlan; dressing: DressingPlan } | null = null;
   return {
     update(world) {
       if (shape && shape.world === world) return shape;
       let next: ShapePlan;
-      if (previewed && previewed !== shape && sameWorld(previewed.world, world)) {
+      // Only damage changed (mischief): the same plan with new hashes, no rules run (ruins.ts).
+      const ruined = shape && !opts.rules ? reshapeRuins(shape, world) : null;
+      if (ruined) {
+        next = ruined;
+        bases.set(next, baseOf(shape!));
+      }
+      else if (previewed && previewed !== shape && sameWorld(previewed.world, world)) {
         next = previewed;
         (next as { world: World }).world = world;
       } else next = resolveShape(world, terrain, opts);
@@ -55,7 +67,11 @@ export function createStagedResolver(terrain: Terrain, opts: ResolveOptions = {}
       if (!shape || dressed === version) return null;
       const target = shape;
       const v = version;
-      const dressing = resolveDressing(target, opts);
+      // While only damage changes (a fire, the builders after it) the rules' dressing stands: only what the
+      // ruins drop is worked out again (a whole dressing is 100 ms and more in a big town).
+      const base = baseOf(target);
+      if (!raw || raw.base !== base) raw = { base, dressing: dressingRules(target, opts) };
+      const dressing = withoutRuinedDressing(target, raw.dressing);
       if (v !== version) return null; // superseded while dressing (never, while dressing is synchronous)
       dressed = v;
       return { shape: target, dressing };

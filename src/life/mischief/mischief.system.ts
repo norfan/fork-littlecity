@@ -13,10 +13,10 @@ import { lifeLow, phoneSized } from '../quality';
 import { CELL_H, columnIndex, DIR4, inColumnBounds, key, keyX, keyY, keyZ, SEA_Y, type CellKey } from '@/core/grid';
 import { compose, multiply, rotationX, rotationY, rotationZ, scaling, translation, type Mat4 } from '@/core/mat4';
 import { hash, rand } from '@/core/rand';
-import { blastChunks, roofSampler, type withDamage } from '@/gen/damage/damage';
+import { blastChunks, roofSamplerOfMesh, type withDamage } from '@/gen/damage/damage';
 import { chunkMatrix, type Chunk } from '@/gen/damage/debris';
 import { AIRBORNE } from '@/gen/airborne';
-import { polysOf, Soup } from '@/gen/damage/poly';
+import { Soup } from '@/gen/damage/poly';
 import { allGenerators, allParts } from '@/gen/discover';
 import type { MeshData } from '@/gen/mesh';
 import type { ShapePlan, StructureId } from '@/resolve/plan';
@@ -444,6 +444,18 @@ function flameMatrix(sp: Spot, sx: number, sy: number, leanX: number, leanZ: num
   return compose(translation(px, sp.y, pz), shear, rotationY(yaw), scaling(sx, sy, sx));
 }
 
+/** The lowest of the destroyed blocks of one building stacked under and including `cell`: where they lie as rubble. */
+export function footOfFall(shape: ShapePlan, cell: CellKey): CellKey {
+  const sid = shape.structureAt.get(cell);
+  let at = cell;
+  while (keyY(at) > 0) {
+    const below = key(keyX(at), keyY(at) - 1, keyZ(at));
+    if (shape.structureAt.get(below) !== sid || ruinStage(shape.world.blocks.get(below)?.ruin) !== 3) break;
+    at = below;
+  }
+  return at;
+}
+
 /** The structure's top surface, sampled from its own current drawing (cached by its hash). */
 export function samplerOf(st: State, shape: ShapePlan, sid: StructureId | undefined): ((x: number, z: number, minY: number) => number | null) | null {
   if (sid === undefined) return null;
@@ -459,7 +471,7 @@ export function samplerOf(st: State, shape: ShapePlan, sid: StructureId | undefi
   // Nothing drawn yet: build it, but one roof a frame; the others have no top until their turn (flames take no roof, then move).
   if (!seen && st.built++ > 0) return null;
   const out = seen?.out ?? allGenerators().build(s, shape, allParts());
-  const sample = roofSampler(polysOf(out.mesh), 0.22);
+  const sample = roofSamplerOfMesh(out.mesh, 0.22);
   st.samplers.set(sid, { hash: seen?.hash ?? s.hash, sample, at: st.time });
   return sample;
 }
@@ -629,13 +641,16 @@ export default defineSystem<State>({
       // A burnt-out block keeps glowing embers in its ash for a while.
       const r = shape.world.blocks.get(cell)?.ruin;
       const kind = shape.kinds.get(cell);
-      if (ruinStage(r) >= 2 && ruinCause(r) === 'fire' && (kind === 'house' || kind === 'windmill' || kind === 'stall') && !st.embers.has(cell)) {
+      // A block that fell lies in the heap at the foot of what fell with it: its embers go there, one lot a
+      // column (they used to hang in the air where each storey of a burnt-out tower had been).
+      const ash = ruinStage(r) === 3 ? footOfFall(shape, cell) : cell;
+      if (ruinStage(r) >= 2 && ruinCause(r) === 'fire' && (kind === 'house' || kind === 'windmill' || kind === 'stall') && !st.embers.has(ash)) {
         const h = pool(st, stage, 'ember', emberMesh).take();
-        const y = keyY(cell) * CELL_H + 0.05;
-        h.setMatrix(compose(translation(keyX(cell) + 0.5, y, keyZ(cell) + 0.5), rotationY(rand(cell, 'ember') * 6)));
+        const y = keyY(ash) * CELL_H + 0.05;
+        h.setMatrix(compose(translation(keyX(ash) + 0.5, y, keyZ(ash) + 0.5), rotationY(rand(ash, 'ember') * 6)));
         h.setParams(1);
         h.setVisible(true);
-        st.embers.set(cell, { h, age: 0, life: 35 + rand(cell, 'ember-life') * 20 });
+        st.embers.set(ash, { h, age: 0, life: 35 + rand(ash, 'ember-life') * 20 });
       }
     }
     // Birds keep clear of a fire: every so often, a fright round each burning building.

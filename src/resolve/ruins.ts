@@ -11,7 +11,9 @@
 
 import { neighbor, NO_CELL, opposite, type CellKey } from '@/core/grid';
 import { ruinUninhabitable } from '@/world/damage';
-import { hashDressing, hashItem } from './engine/hash';
+import type { World } from '@/core/world';
+import { hashDressing, hashItem, hashShape, hashStructure } from './engine/hash';
+import { createFacts, type FactsBase } from './facts/api';
 import type { Actor, Anchor, DressingPlan, Prop, ShapePlan, Socket, StructureId } from './plan';
 
 /** Structures with a half-destroyed or destroyed block: they house nobody and carry no dressing. */
@@ -105,5 +107,45 @@ export function withoutRuinedDressing(shape: ShapePlan, dressing: DressingPlan):
   }
   const plan: DressingPlan = { ...dressing, props, actors, sockets: kept, hash: 0 };
   (plan as { hash: number }).hash = hashDressing(plan);
+  return plan;
+}
+
+/**
+ * The shape of a world that differs from `prev`'s only in damage (a fire charring, builders mending), or
+ * null if anything else changed. Nothing in the shape stage reads a block's damage (kinds, structures,
+ * supports, roles, joinery: only a structure's content hash does), so the rules need not run again: the
+ * plan is `prev`'s with the new world, fresh facts, and new hashes for the structures whose damage changed.
+ * The same plan a full resolve gives (src/resolve/ruins.test.ts), for a fraction of the cost: a big fire
+ * changes the town several times a second.
+ */
+export function reshapeRuins(prev: ShapePlan, world: World): ShapePlan | null {
+  const was = prev.world;
+  if (world === was) return prev;
+  if (world.seed !== was.seed || world.nextSeq !== was.nextSeq || world.terrainGen !== was.terrainGen) return null;
+  if (world.floors !== was.floors || world.edges !== was.edges || world.terrainEdits !== was.terrainEdits) return null;
+  if (world.blocks.size !== was.blocks.size) return null;
+  const changed = new Set<StructureId>();
+  for (const [cell, b] of world.blocks) {
+    const o = was.blocks.get(cell);
+    if (o === b) continue;
+    if (!o || o.kind !== b.kind || o.color !== b.color || o.rot !== b.rot || o.seq !== b.seq || (o.style ?? 0) !== (b.style ?? 0)) return null;
+    if ((o.ruin ?? 0) === (b.ruin ?? 0)) continue;
+    // The block's structure, and a floor lying in the same cell (a tree on a plaza): both hash its damage.
+    const s = prev.structureAt.get(cell);
+    if (s !== undefined) changed.add(s);
+    const f = prev.floorAt.get(cell);
+    if (f !== undefined) changed.add(f);
+  }
+  const structures = new Map(prev.structures);
+  for (const id of changed) structures.set(id, { ...prev.structures.get(id)! });
+  const base: FactsBase = { world, terrain: prev.terrain, kinds: prev.kinds, structures, structureAt: prev.structureAt, floorAt: prev.floorAt, edgeAt: prev.edgeAt, supports: prev.supports };
+  const facts = createFacts(base);
+  const plan: ShapePlan = { ...prev, world, structures, facts };
+  for (const id of changed) {
+    const s = structures.get(id)!;
+    s.hash = hashStructure(s, plan);
+  }
+  plan.hash = hashShape(plan);
+  facts.attachShape(plan);
   return plan;
 }

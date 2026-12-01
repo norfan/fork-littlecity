@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* global performance, requestAnimationFrame, setTimeout, HTMLCanvasElement */
 // node tools/perf.mjs [scenario ...] [--seconds 20] [--size 1280x800] [--scale 2] [--query "weather=rain"]
-//                     [--play house|pan|orbit] [--click-ms 700] [--profile] [--worst 4] [--depth 16] [--incl 40] [--passes] [--gl] [--heap] [--url http://...] [--swallow posthog] [--top 25] [--vsync] [--windows 4] [--json out.json] [--cpu 6] [--angle swiftshader] [--phone]
+//                     [--play house|pan|orbit] [--click-ms 700] [--profile] [--worst 4] [--depth 16] [--incl 40] [--passes] [--gl] [--heap] [--url http://...] [--swallow posthog] [--top 25] [--vsync] [--windows 4] [--json out.json] [--cpu 6] [--angle swiftshader] [--phone] [--eval "<js>"] [--eval-wait ms]
 //
 // The real game page (index.html, the frame loop in src/app/main.ts) with a scenario open, played for
 // some seconds with the display's frame-rate cap taken off, so the numbers show how long a frame
@@ -144,6 +144,12 @@ try {
     // Let the dressing arrive and the shaders compile before anything is counted.
     await page.waitForTimeout(Number(flags.warm ?? 4000));
 
+    // --eval "<js>": run in the page once it is warm, before anything is counted (a fire lit, a nuke dropped);
+    // --eval-wait <ms> then waits that long first (to count only the rebuild after it, say).
+    if (flags.eval) {
+      await page.evaluate(String(flags.eval));
+      if (flags['eval-wait']) await page.waitForTimeout(Number(flags['eval-wait']));
+    }
     const cdp = await ctx.newCDPSession(page);
     // Heap readings are taken after a forced collection: what is still held, not what is waiting to be freed.
     await cdp.send('HeapProfiler.enable');

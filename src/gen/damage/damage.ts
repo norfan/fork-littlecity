@@ -236,6 +236,59 @@ export function roofSampler(polys: readonly Poly[], minSize = 0): (x: number, z:
   };
 }
 
+/**
+ * The same sampler as `roofSampler(polysOf(mesh), minSize)`, read straight from the mesh's triangles: no
+ * polygon soup made of the whole building first (flames ask it of every burning building as it changes).
+ */
+export function roofSamplerOfMesh(mesh: MeshData, minSize = 0): (x: number, z: number, minY: number) => number | null {
+  const pos = mesh.position, nrm = mesh.normal;
+  const n = pos.length / 9;
+  // Per upward triangle: its three corners, then its bounds x0 z0 x1 z1 y1.
+  const STRIDE = 14;
+  const ups = new Float64Array(n * STRIDE);
+  let m = 0;
+  for (let t = 0; t < n; t++) {
+    if (!(nrm[t * 9 + 1]! > 0.25)) continue;
+    const o = t * 9;
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity, y1 = -Infinity;
+    for (let k = 0; k < 3; k++) {
+      const x = pos[o + k * 3]!, y = pos[o + k * 3 + 1]!, z = pos[o + k * 3 + 2]!;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (z < z0) z0 = z;
+      if (z > z1) z1 = z;
+      if (y > y1) y1 = y;
+    }
+    if (minSize > 0 && Math.max(x1 - x0, z1 - z0) < minSize) continue;
+    const u = m * STRIDE;
+    for (let k = 0; k < 9; k++) ups[u + k] = pos[o + k]!;
+    ups[u + 9] = x0;
+    ups[u + 10] = z0;
+    ups[u + 11] = x1;
+    ups[u + 12] = z1;
+    ups[u + 13] = y1;
+    m++;
+  }
+  return (x, z, minY) => {
+    let best: number | null = null;
+    for (let i = 0; i < m; i++) {
+      const u = i * STRIDE;
+      if (x < ups[u + 9]! - 1e-6 || x > ups[u + 11]! + 1e-6 || z < ups[u + 10]! - 1e-6 || z > ups[u + 12]! + 1e-6 || ups[u + 13]! < minY) continue;
+      const ax = ups[u]!, ay = ups[u + 1]!, az = ups[u + 2]!;
+      const cx = ups[u + 3]!, cy = ups[u + 4]!, cz = ups[u + 5]!;
+      const dx = ups[u + 6]!, dy = ups[u + 7]!, dz = ups[u + 8]!;
+      const det = (cx - ax) * (dz - az) - (dx - ax) * (cz - az);
+      if (Math.abs(det) < 1e-9) continue;
+      const s = ((x - ax) * (dz - az) - (dx - ax) * (z - az)) / det;
+      const t = ((cx - ax) * (z - az) - (x - ax) * (cz - az)) / det;
+      if (s < -1e-6 || t < -1e-6 || s + t > 1 + 1e-6) continue;
+      const y = ay + s * (cy - ay) + t * (dy - ay);
+      if (y >= minY && (best === null || y > best)) best = y;
+    }
+    return best;
+  };
+}
+
 /** Ink groups that are walls: the biggest upright surfaces of the structure. */
 function wallInks(polys: readonly Poly[]): Set<number> {
   const byInk = new Map<number, number>();
@@ -269,6 +322,9 @@ const mix3 = (a: readonly number[], b: readonly number[], t: number): [number, n
   a[1]! + (b[1]! - a[1]!) * t,
   a[2]! + (b[2]! - a[2]!) * t,
 ];
+
+/** How far below the top of its cells a roof's lowest face (its eaves) may come. */
+const EAVES_DROP = 0.15;
 
 /** Hollow buildings: a broken one shows a dark inside, floors, partitions and fallen beams. */
 const HOLLOW_KINDS = new Set<string>(['house', 'tower', 'lighthouse', 'windmill']);
@@ -525,13 +581,17 @@ function buildingDamage(intact: MeshData, prof: Profile, rubble = true): MeshDat
     if (!col) continue;
     const [, ny] = normalOf(p);
     const c = centroid(p);
+    // Rafters are the roof's: on what faces up from the eaves on. (Every face up that was cut away used to
+    // get them, sills and ledges on every storey that had gone, so a burnt tower being mended, or half
+    // burnt, had bars of timber hanging in the air where each storey's windows had been.)
+    const roof = ny > 0.25 && c[1] >= col.top - EAVES_DROP;
     if (col.mending) {
       const ph = col.phases;
       extras.setColor(C.fresh).setPattern(PATTERN.none).setInk('new-timber');
       // Rafters go up from the eaves; the frame of the walls rises from the floor.
-      if (ny > 0.25 && c[1] < col.top + 1.25 * ph.rafters) raftersOn(extras, p, 0.2, 0.035);
+      if (roof && ph.rafters > 0 && c[1] < col.top + 1.25 * ph.rafters) raftersOn(extras, p, 0.2, 0.035);
       else if (col.stage === 3 && walls.has(p.ink) && ph.frame > 0 && c[1] < col.wreckBase + (col.top - col.wreckBase) * ph.frame + 0.2) studsOn(extras, p, 0.22, 0.035);
-    } else if (col.cause === 'fire' && col.stage === 2 && ny > 0.25 && !stone) {
+    } else if (col.cause === 'fire' && col.stage === 2 && roof && !stone) {
       extras.setColor(C.char).setPattern(PATTERN.none).setInk('rafters');
       raftersOn(extras, p, 0.22, 0.04);
     }
