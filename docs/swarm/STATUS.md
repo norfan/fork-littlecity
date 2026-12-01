@@ -2555,3 +2555,20 @@ marble slab. Preview frames on a 4× slowed page in `grown-harbour`,
 sweeping the pointer: 6-across houses 16.7 ms median, 33 ms p95,
 against 17 ms p95 for one house. Preview at :5180; not signed off,
 not live.
+
+**Derek, on the square-extend preview: "theres a hella lag spike when
+placing massive houses.. i think its recalculating a lot of stuff it
+doesnt need to. optimize this".** He was right. `placeRun`
+(`src/ui/interface.ts`) applied a run one `game.edit` at a time, and
+each one planned the whole town again (`resolver.update`), redrew it
+(`view.setTown`) and synced life: 36 full passes for a square six
+across. Lines had the same fault (12 passes at most), unnoticed. Now
+`game.editRun(run.edits)`: one pass, one undo step, `blockLanded`
+still told for each piece (`565e7955` on `preview/square-extend`).
+Worst frame placing six-across houses, before → after: open island
+100 → 33 ms (slowed 4×: 367 → 83); `grown-harbour` 283 → 50 ms
+(slowed 4×: 1,350 → 200). A profile of the click after the fix: the
+click itself 9 ms; the rest of the 50 ms frame is the dressing stage
+arriving (31 ms), the same as after any one house. Unit `src/ui`,
+`game.test.ts` and the held-length, length-hint and interface browser
+files pass locally; gate on GitHub running. Preview rebuilt at :5180.
