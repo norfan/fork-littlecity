@@ -6,7 +6,7 @@
 
 export const SIZE_X = 48;
 export const SIZE_Z = 48;
-export const SIZE_Y = 32;
+export const SIZE_Y = 64;
 /** World height of one cell (one storey). */
 export const CELL_H = 0.8;
 /** World y of the sea surface: partway up level 0, below a beach top (h = 1). */

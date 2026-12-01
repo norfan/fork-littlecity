@@ -37,6 +37,7 @@ import { raidsOf } from '@/life/raid/raids';
 import { applyCalendar } from '@/life/season';
 import { createSignals, type TownSignals } from '@/life/signals';
 import { createTownView, type CameraPose } from '@/render/index';
+import { columnTops, fitTops } from '@/render/camera';
 import { createGovernor, deviceLevel, startLevel } from '@/render/quality';
 import { createPace } from './pace';
 import type { ShapePlan } from '@/resolve/plan';
@@ -46,7 +47,7 @@ import { download, townFromHash, townPicture, townPictures } from '@/ui/files';
 import { dressDue, onlyStartingTrees } from '@/ui/growth';
 import { isPhone } from '@/ui/dom';
 import { createInterface, type Interface } from '@/ui/interface';
-import { decodeTown, encodeTown, loadTown } from '@/world/save';
+import { decodeTown, encodeTown, isTall, loadTown } from '@/world/save';
 import type { PostTown } from '@/ui/forum-button';
 import { frameDrawn, slowDevice, startAnalytics, track, townShown } from './analytics';
 import { setLifeLow } from '@/life/quality';
@@ -385,7 +386,9 @@ const opening = view.getCamera();
 function homeCamera(): CameraPose {
   const c = opening;
   // A phone held upright: pull back so the island's width fits the screen.
-  return window.innerWidth < window.innerHeight ? { ...c, zoom: Math.max(0.7, c.zoom * Math.min(1, (window.innerWidth / window.innerHeight) * 1.05)) } : c;
+  const home = window.innerWidth < window.innerHeight ? { ...c, zoom: Math.max(0.7, c.zoom * Math.min(1, (window.innerWidth / window.innerHeight) * 1.05)) } : c;
+  // A town taller than the old 32 storeys: drawn back and lifted until its tops are in the picture too.
+  return isTall(game.world) ? fitTops(home, columnTops(game.world.blocks.keys()), canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight) : home;
 }
 view.setCamera(scenarioCamera ?? homeCamera());
 

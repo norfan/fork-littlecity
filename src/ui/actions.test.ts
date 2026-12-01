@@ -2,7 +2,7 @@
 // module's business, so nothing here calls canApply.
 
 import { describe, expect, test } from 'vitest';
-import { CELL_H, E, edgeKey, key, N, NO_CELL, S, W } from '@/core/grid';
+import { CELL_H, E, edgeKey, key, N, NO_CELL, S, SIZE_Y, W } from '@/core/grid';
 import { flatTerrain, TerrainBuilder, TownBuilder } from '@/scenario';
 import { applyEdits, emptyWorld } from '@/world/world';
 import { CHANGE_CYCLE, lineCells, planErase, planUse, stairsRot, treeSwap, type ActionContext } from './actions';
@@ -10,7 +10,7 @@ import { faceZone, pickCell, type Pick } from './pick';
 import { allPieceIds, drawerItems, DRAWER_IDS, paintsRuns, trayItem } from './pieces';
 
 const terrain = flatTerrain(1);
-const down = (x: number, z: number) => ({ origin: [x, 50, z] as const, dir: [0, -1, 0] as const });
+const down = (x: number, z: number) => ({ origin: [x, SIZE_Y * CELL_H + 5, z] as const, dir: [0, -1, 0] as const });
 const fromEast = (y: number, z: number) => ({ origin: [40, (y + 0.5) * CELL_H, z] as const, dir: [-1, 0, 0] as const });
 
 function setup(build: (b: TownBuilder) => void = () => {}): ActionContext {
@@ -52,11 +52,13 @@ describe('placing', () => {
     expect(beside.tries[0]).toMatchObject({ cell: key(11, 1, 10), from: key(10, 1, 10) });
   });
 
-  test('water targets (x, 0, z); the top of the grid has nowhere to go', () => {
-    const ctx = setup((b) => b.stack('pillar', 5, 5, { floors: 31 }));
+  test('water targets (x, 0, z); the top of the grid has nowhere to go, and says so', () => {
+    const ctx = setup((b) => b.stack('pillar', 5, 5, { floors: SIZE_Y - 1 }).stack('pillar', 7, 5, { floors: SIZE_Y - 2 }));
     expect(planUse({ item: 'dock', swatch: 'auto' }, pickAt(ctx, down(1.5, 2.5)), ctx).tries[0]).toMatchObject({ type: 'placeBlock', cell: key(1, 0, 2), from: null });
-    const top = planUse({ item: 'house', swatch: 'auto' }, pickAt(ctx, down(5.5, 5.5)), ctx);
-    expect(top).toEqual({ tries: [], at: NO_CELL, refusal: 'outside the map' });
+    // The top level takes a piece; nothing goes over it, a block, a floor or a fence.
+    expect(planUse({ item: 'house', swatch: 'auto' }, pickAt(ctx, down(7.5, 5.5)), ctx).tries[0]).toMatchObject({ type: 'placeBlock', cell: key(7, SIZE_Y - 1, 5) });
+    const refused = { tries: [], at: key(5, SIZE_Y - 1, 5), refusal: 'the top of the world: nothing goes higher' };
+    for (const item of ['house', 'path', 'fence'] as const) expect(planUse({ item, swatch: 'auto' }, pickAt(ctx, down(5.5, 5.5)), ctx)).toEqual(refused);
   });
 
   test('a floor goes into the target cell, or under the tree, fountain or fence you point at', () => {

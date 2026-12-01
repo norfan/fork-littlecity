@@ -12,6 +12,7 @@ import {
   neighbor,
   NO_CELL,
   SIZE_X,
+  SIZE_Y,
   SIZE_Z,
   type CellKey,
   type Dir4,
@@ -66,7 +67,7 @@ export function standable(f: Facts, cell: CellKey): boolean {
 export function groundCell(f: Facts, x: number, z: number): CellKey {
   if (!inColumnBounds(x, z)) return NO_CELL;
   const h = f.terrain.height[columnIndex(x, z)]!;
-  return h > 0 && h < 32 ? key(x, h, z) : NO_CELL;
+  return h > 0 && h < SIZE_Y ? key(x, h, z) : NO_CELL;
 }
 
 /** The column is open water: terrain height 0 and no block at sea level. */

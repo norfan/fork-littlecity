@@ -2,7 +2,7 @@
 // Not a fact file. A region is one floor structure: its cells are connected
 // side by side at one level, or one level apart where both lie on terrain.
 
-import { columnIndex, keyX, keyY, keyZ, neighbor, NO_CELL, type CellKey, type Dir4 } from '@/core/grid';
+import { columnIndex, keyX, keyY, keyZ, neighbor, NO_CELL, SIZE_Y, type CellKey, type Dir4 } from '@/core/grid';
 import type { FloorKind } from '@/core/kinds';
 import type { StructureId } from '../plan';
 import type { Facts } from './api';
@@ -26,7 +26,7 @@ export function regionNeighbours(f: Facts, cell: CellKey): { cell: CellKey; dir:
     for (const dy of [1, -1]) {
       const m = n + dy * (1 << 12);
       const y = keyY(n) + dy;
-      if (y >= 0 && y < 32 && f.floorAt.get(m) === id && onTerrain(m)) out.push({ cell: m, dir: d });
+      if (y >= 0 && y < SIZE_Y && f.floorAt.get(m) === id && onTerrain(m)) out.push({ cell: m, dir: d });
     }
   }
   return out;

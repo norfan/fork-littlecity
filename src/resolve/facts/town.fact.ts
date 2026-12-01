@@ -5,7 +5,7 @@
 // Counts per role are rule output, so they live in `townRoles`, which only
 // decoration, urban and life rules can read (it uses facts.shape).
 
-import { columnIndex, key, keyY, SIZE_X, SIZE_Z, type CellKey } from '@/core/grid';
+import { columnIndex, key, keyY, SIZE_X, SIZE_Y, SIZE_Z, type CellKey } from '@/core/grid';
 import { isFloorKind, KINDS, type StructureKind } from '@/core/kinds';
 import type { Role } from '@/core/vocab';
 import type { StructureId } from '../plan';
@@ -73,7 +73,7 @@ export const townFacts = defineFact<TownFacts>('townFacts', (f) => {
       if (h > 0) better(key(x, h, z));
     }
   }
-  for (const [c, k] of f.kinds) if (KINDS[k].solid && keyY(c) < 31) better(c + (1 << 12));
+  for (const [c, k] of f.kinds) if (KINDS[k].solid && keyY(c) < SIZE_Y - 1) better(c + (1 << 12));
 
   return {
     structuresByKind,

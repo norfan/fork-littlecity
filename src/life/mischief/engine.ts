@@ -17,7 +17,7 @@
 //
 // Same town, same calls at the same steps, same seed: the same fire.
 
-import { CELL_H, columnIndex, DIR4, edgeOf, inColumnBounds, key, keyX, keyY, keyZ, NO_CELL, type CellKey, type Dir4 } from '@/core/grid';
+import { CELL_H, columnIndex, DIR4, edgeOf, inColumnBounds, key, keyX, keyY, keyZ, NO_CELL, SIZE_Y, type CellKey, type Dir4 } from '@/core/grid';
 import type { Kind } from '@/core/kinds';
 import { rand } from '@/core/rand';
 import type { Edit, World } from '@/core/world';
@@ -201,7 +201,7 @@ export function createMischiefEngine(seed: number): MischiefEngine {
     const sid = shape.structureAt.get(cell);
     for (let y = keyY(cell) + 1; ; y++) {
       const up = key(keyX(cell), y, keyZ(cell));
-      if (y >= 32 || shape.structureAt.get(up) !== sid || sid === undefined) break;
+      if (y >= SIZE_Y || shape.structureAt.get(up) !== sid || sid === undefined) break;
       worsen(up, cause, 3, settle);
     }
   };
@@ -264,7 +264,7 @@ export function createMischiefEngine(seed: number): MischiefEngine {
         for (let dx = -r; dx <= r; dx++) {
           if (dx === 0 && dz === 0 && dy === 0) continue;
           const tx = x + dx, ty = y + dy, tz = z + dz;
-          if (!inColumnBounds(tx, tz) || ty < 0 || ty >= 32) continue;
+          if (!inColumnBounds(tx, tz) || ty < 0 || ty >= SIZE_Y) continue;
           const t = key(tx, ty, tz);
           if (!world.blocks.has(t)) continue;
           const catchT = catchOf(t);
@@ -377,7 +377,7 @@ export function createMischiefEngine(seed: number): MischiefEngine {
       for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
         const x = px + dx, z = pz + dz;
         if (!inColumnBounds(x, z)) continue;
-        for (let y = 0; y < 32; y++) {
+        for (let y = 0; y < SIZE_Y; y++) {
           const c = key(x, y, z);
           if (!world.blocks.has(c)) continue;
           const d = Math.hypot(x + 0.5 - point[0], (y + 0.5) * CELL_H - point[1], z + 0.5 - point[2]);
@@ -431,7 +431,7 @@ export function createMischiefEngine(seed: number): MischiefEngine {
       for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
         const x = px + dx, z = pz + dz;
         if (!inColumnBounds(x, z)) continue;
-        for (let y = 0; y < 32; y++) {
+        for (let y = 0; y < SIZE_Y; y++) {
           const cell = key(x, y, z);
           if (!world.blocks.has(cell)) continue;
           const ox = x + 0.5 - point[0], oz = z + 0.5 - point[2];

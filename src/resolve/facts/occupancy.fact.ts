@@ -1,7 +1,7 @@
 // Dense per-cell arrays for fast lookups in hot loops (facades, alleys and
 // any rule that scans many cells). Indexed directly by CellKey.
 
-import { columnIndex, key, SIZE_X, SIZE_Z } from '@/core/grid';
+import { columnIndex, key, SIZE_X, SIZE_Z, SIZE_Y } from '@/core/grid';
 import { ALL_KINDS, KINDS, type FloorKind, type Kind } from '@/core/kinds';
 import { defineFact } from './api';
 
@@ -26,7 +26,7 @@ export const SOLID = 1;
 export const TERRAIN = 2;
 export const BULKY = 4;
 
-const SIZE = 1 << 17;
+const SIZE = SIZE_Y << 12;
 
 export const occupancy = defineFact<Occupancy>('occupancy', (f) => {
   const kind = new Uint8Array(SIZE);

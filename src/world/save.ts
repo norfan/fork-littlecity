@@ -25,7 +25,13 @@
 //         in place: bit 0 the reshaped land (every column: edited? height,
 //         from a neighbour's); bit 1 damaged blocks (every block: damaged?
 //         the same damage as the last? damage). Bit 2 is promised to the
-//         island size. A bit this code does not know is "a different version".
+//         island size. Bit 3 (2026-11-30, the world 64 storeys tall) holds
+//         everything above level 31, coded as the body codes the rest: the
+//         blocks, their damage, the floors, the edges. Everything before the
+//         sections is below level 32, as it always was, so a town no taller
+//         is written byte for byte as before, and an older build reading a
+//         taller one stops at bit 3. A bit this code does not know is "a
+//         different version".
 //
 //   Grown towns come out about 40% shorter than the old encoder made them.
 //   The checksum is what refuses a damaged code: a range decoder reads any
@@ -35,7 +41,8 @@
 //
 // Until 2026-11-20 every town was written this way; it is still written when
 // it is the shorter (a town of exact machine-made repeats, like the
-// benchmark's, where deflate's long matches win). Since 2026-11-20 the
+// benchmark's, where deflate's long matches win), but never for a town taller
+// than 32 storeys, which these versions cannot hold. Since 2026-11-20 the
 // deflate encoder parses optimally with dynamic Huffman codes (deflate.ts),
 // so the same payload deflates about 24% smaller than before; old decoders
 // read either. legacy-codec.ts keeps the old encoder, frozen, for the tests.
@@ -87,7 +94,7 @@ import { EDGE_KINDS, FLOOR_KINDS, PALETTE_SIZE, type EdgeKind, type FloorKind } 
 import type { Block, Rot, World } from '@/core/world';
 import { isHouseStyle } from '@/style/houses';
 import { LAND_MAX, landEditable } from '@/terrain/land';
-import { Bad, decodeBody, encodeBody, PLACED, SECTION_LAND, SECTION_RUINS } from './codec5';
+import { Bad, decodeBody, encodeBody, LOW, PLACED, SECTION_LAND, SECTION_RUINS } from './codec5';
 import { isRuin, savedRuin } from './damage';
 import { deflateRaw, fromBase64Url, inflateRaw, toBase64Url } from './deflate';
 
@@ -186,6 +193,8 @@ function sortedKeys<K extends number>(m: ReadonlyMap<K, unknown>): K[] {
  */
 export function encodeTown(w: World): string {
   const ranged = encodeRanged(w);
+  // Only version 5 holds a town taller than the old 32 storeys (its tall section).
+  if (isTall(w)) return ranged;
   const deflated = encodeDeflated(w);
   return deflated.length < ranged.length ? deflated : ranged;
 }
@@ -203,7 +212,19 @@ export function encodeRanged(w: World, moreFlags = 0): string {
   return toBase64Url(all);
 }
 
-/** The deflated format: version 1, 2, 3 or 4, the lowest that holds the town. */
+/** Has the town a block, floor or edge piece above level 31 (codec5.ts, LOW)? */
+export function isTall(w: World): boolean {
+  for (const c of w.blocks.keys()) if (keyY(c) >= LOW) return true;
+  for (const c of w.floors.keys()) if (keyY(c) >= LOW) return true;
+  for (const e of w.edges.keys()) if (keyY(e >> 1) >= LOW) return true;
+  return false;
+}
+
+/**
+ * The deflated format: version 1, 2, 3 or 4, the lowest that holds the town. These versions were
+ * made for the 32-storey world and are read only up to level 31: a taller town is not written this way
+ * (encodeTown writes version 5), and what this makes of one does not open.
+ */
 export function encodeDeflated(w: World): string {
   const version = deflatedVersion(w);
   const p = new Writer();
@@ -357,8 +378,9 @@ export function deflatedVersion(w: World): 1 | 2 | 3 | 4 {
   return VERSION_1;
 }
 
+/** A cell of the 32-storey world versions 1 to 4 were made for. */
 function cellOk(cell: number): boolean {
-  return cell >= 0 && cell < 1 << 17 && inBounds(keyX(cell), keyY(cell), keyZ(cell));
+  return cell >= 0 && cell < LOW << 12 && inBounds(keyX(cell), keyY(cell), keyZ(cell));
 }
 
 /** Never throws: a bad code comes back as { ok: false, reason }. */
@@ -401,7 +423,7 @@ function decode(code: string): DecodeResult {
   if (nextSeq < 1) return { ok: false, reason: DAMAGED };
   const blocks = new Map<CellKey, Block>();
   const nBlocks = r.varint();
-  if (nBlocks > 48 * 48 * 32) return { ok: false, reason: DAMAGED };
+  if (nBlocks > 48 * 48 * LOW) return { ok: false, reason: DAMAGED };
   let px = 0, py = 0, pz = 0, pseq = 0;
   /** Cells in the order they were read (the ruins section points into it). */
   const order: CellKey[] = [];
@@ -411,7 +433,7 @@ function decode(code: string): DecodeResult {
     px += unzigzag(r.varint());
     py += unzigzag(r.varint());
     pz += unzigzag(r.varint());
-    if (!inBounds(px, py, pz)) return { ok: false, reason: DAMAGED };
+    if (!inBounds(px, py, pz) || py >= LOW) return { ok: false, reason: DAMAGED };
     const cell = key(px, py, pz);
     if (blocks.has(cell) || seq >= nextSeq) return { ok: false, reason: DAMAGED };
     order.push(cell);
@@ -435,7 +457,7 @@ function decode(code: string): DecodeResult {
   const floors = new Map<CellKey, FloorKind>();
   let prev = -1;
   const nFloors = r.varint();
-  if (nFloors > 48 * 48 * 32) return { ok: false, reason: DAMAGED };
+  if (nFloors > 48 * 48 * LOW) return { ok: false, reason: DAMAGED };
   for (let i = 0; i < nFloors; i++) {
     const cell = prev + r.varint();
     if (cell === prev || !cellOk(cell)) return { ok: false, reason: DAMAGED };
@@ -447,7 +469,7 @@ function decode(code: string): DecodeResult {
   const edges = new Map<EdgeKey, EdgeKind>();
   prev = -1;
   const nEdges = r.varint();
-  if (nEdges > 48 * 48 * 32 * 2) return { ok: false, reason: DAMAGED };
+  if (nEdges > 48 * 48 * LOW * 2) return { ok: false, reason: DAMAGED };
   for (let i = 0; i < nEdges; i++) {
     const e = prev + r.varint();
     if (e === prev) return { ok: false, reason: DAMAGED };

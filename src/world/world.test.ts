@@ -1,7 +1,7 @@
 // Edits: one test per placement, colour and erase rule in design section 7.
 
 import { describe, expect, test } from 'vitest';
-import { E, edgeKey, key, N, S, W, type CellKey } from '@/core/grid';
+import { E, edgeKey, key, N, S, SIZE_Y, W, type CellKey } from '@/core/grid';
 import { hash } from '@/core/rand';
 import type { Edit, Terrain, World } from '@/core/world';
 import { flatTerrain, TerrainBuilder } from '@/scenario';
@@ -33,7 +33,7 @@ describe('placing blocks', () => {
   test('the target must be inside the grid', () => {
     expect(tryPlace(w0, 'house', 10, 1, 10).ok).toBe(true);
     expect(canApply(w0, flat, { type: 'placeBlock', cell: -1, kind: 'house', color: 0, from: null })).toEqual({ ok: false, reason: 'outside the map' });
-    expect(canApply(w0, flat, { type: 'placeBlock', cell: key(10, 31, 10) + (1 << 12), kind: 'house', color: 0, from: null }).ok).toBe(false);
+    expect(canApply(w0, flat, { type: 'placeBlock', cell: key(10, SIZE_Y - 1, 10) + (1 << 12), kind: 'house', color: 0, from: null }).ok).toBe(false);
     expect(canApply(w0, flat, { type: 'placeBlock', cell: 1.5, kind: 'house', color: 0, from: null }).ok).toBe(false);
   });
 
@@ -294,12 +294,12 @@ describe('change tool, rot', () => {
 
 describe('edits at bounds are refused (Review Focus 3)', () => {
   test('top level, the map border and malformed edits never throw', () => {
-    // A 31-block stack reaches y = 31; nothing goes above it.
+    // A stack from the ground (y = 1) reaches the top level, y = SIZE_Y − 1; nothing goes above it.
     let w = w0;
-    for (let y = 1; y < 32; y++) w = place(w, 'house', 10, y, 10, { color: 0 });
-    expect(w.blocks.size).toBe(31);
-    expect(tryPlace(w, 'house', 10, 32, 10).ok).toBe(false);
-    expect(canApply(w, flat, { type: 'placeFloor', cell: key(10, 31, 10) + (1 << 12), floor: 'path' }).ok).toBe(false);
+    for (let y = 1; y < SIZE_Y; y++) w = place(w, 'house', 10, y, 10, { color: 0 });
+    expect(w.blocks.size).toBe(SIZE_Y - 1);
+    expect(tryPlace(w, 'house', 10, SIZE_Y, 10).ok).toBe(false);
+    expect(canApply(w, flat, { type: 'placeFloor', cell: key(10, SIZE_Y - 1, 10) + (1 << 12), floor: 'path' }).ok).toBe(false);
     for (const [x, z] of [[0, 0], [47, 47], [0, 47]] as const) expect(tryPlace(w0, 'house', x, 0, z).ok).toBe(true);
     const bad: unknown[] = [
       null,
@@ -323,9 +323,9 @@ describe('edits at bounds are refused (Review Focus 3)', () => {
 
   test('every cell of a column edge can be tried without throwing', () => {
     let count = 0;
-    for (let y = 0; y < 34; y++) {
+    for (let y = 0; y < SIZE_Y + 2; y++) {
       for (const x of [-1, 0, 47, 48]) {
-        const cell: CellKey = x < 0 || x > 47 ? -1 : key(x, Math.min(y, 31), 0) + (y > 31 ? 1 << 12 : 0);
+        const cell: CellKey = x < 0 || x > 47 ? -1 : key(x, Math.min(y, SIZE_Y - 1), 0) + (y > SIZE_Y - 1 ? 1 << 12 : 0);
         const r = canApply(w0, flat, { type: 'placeBlock', cell, kind: 'pillar', color: 0, from: null });
         if (r.ok) count++;
       }
