@@ -2468,3 +2468,32 @@ and the new picture answer 200, the analytics key and the forum address
 are in the build, and littlecity.io itself in Chinese at the festival
 shows the lanterns with no page errors. **Base the next release on
 `main` (`c79077ba` or later).**
+
+**2026-11-30, ~16:40 PST: live is the build from `69fa103c`** (bundle
+`app-C4HCRjwC.js`), Derek: "merge and deploy the weather fixes + fields".
+Live `3f20bf40` (the town stats, published by the stats chat) plus:
+games on the courts come often (a new court is played on in seconds, the
+court calls the nearest free residents, two are enough for football, a
+kickabout or basketball, a 15 s rest; somebody set down on a court by
+the Hand calls a game there at any hour), weather picked by hand comes
+in about a second (snow covers in a few), and the Esc hint says "reset
+view" in all nine languages. Gate on GitHub green on `69fa103c` (one
+phone land test failed once, green on rerun). After publishing,
+littlecity.io answers with the new bundle, the hint reads "reset view",
+picked rain is in after 2 s, no page errors. Not in it: the land-slab
+fix for opening another town (`fix/land-ghost`, `fd2be21c`, waiting for
+Derek) and the camera drag lock (`feat/camera-lock`, Derek still
+deciding; he hates snapping). **Base the next release on `main`
+(`69fa103c` or later).**
+
+**2026-11-30, ~17:10 PST: live is the build from `fd2be21c`** (bundle
+`app-Besi2PTU.js`) = live `69fa103c` + the land-slab fix: opening another
+town (a Global Village visit, My towns, a new island) no longer leaves the
+old town's moving land (raised or dug columns settling) standing over it as
+slabs for minutes; the motions end when the town's clock starts again or a
+different island comes (`src/render/ground-motion.ts`, test beside it).
+Shipped on my own judgement under Derek's standing permission for obvious
+bad bugs (2026-11-30). Gate green on `fd2be21c`; reproduced on
+littlecity.io before (land changed in the stadium town, then its post
+opened: slabs over the west stand) and clean after. On `main` as a
+cherry-pick. **Base the next release on `main`.**
