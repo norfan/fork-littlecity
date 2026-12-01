@@ -2521,3 +2521,37 @@ Lujiazui town opens. **Base the next release on `main` (`ac44d172` or
 later); any game release must keep codec `559e93cb789d` or put the forum
 server up first.** Not in it: fire perf (`wt-fire-perf`), camera lock
 (`feat/camera-lock`), fly on touch (`feat/fly-touch`).
+
+**Derek, 2026-11-30 evening: "can you make the other blocks, like
+house/marble do the same behavior because usually when you extend you
+dont want a line you want a large region", then "but not all blocks!
+like arches, lighthouses should still be line, up respectively".**
+Done by the orchestrator on `preview/square-extend` (`9ee4e449`, on
+the live build `ac44d172`). `src/ui/length.ts`: a fourth growth,
+`area`, for house, marble, plaza, garden, field: the held length is
+the side of a square, the land brush's square (odd centred, even
+toward the pointer's corner), up to `BRUSH_MAX` 6. It spreads from the
+first cell column by column with `nextGroundCell`, so it follows steps
+of one level; a cell that will not take the piece is left out (a line
+still ends there); a tree gives way (`treeSwap`); marble off the side
+of a wall is a flat slab. Lines: fence, wall, dock, arch, path. Up:
+pillar, tower, lighthouse. **Auto keeps no size, on purpose**: a piece
+with a size takes the mouse wheel over the land, and Auto is in hand
+when the game opens, so the wheel would stop zooming for new players
+(the interface browser test for that failed until Auto was left out).
+House had no length before; with House in hand the wheel over the
+land now sets the size (Ctrl+scroll and pinch still zoom), as it did
+already for marble. Marble no longer makes a line by scrolling;
+Shift-drag still paints one. Stepper says "Size"; new hint; five new
+lines in all eight languages. `Run` carries `placed` and `wanted` for
+the count beside the cursor. The preview of a square is planned again
+only when the cell, the pointer's corner, the size, the piece or the
+world changes. Tests: `length.test.ts` rewritten (24), a new browser
+test for a square of houses, the hint tests updated; unit `src/ui`,
+translations, held-length, length-hint and interface browser files
+pass locally; the gate runs on GitHub. Seen by the orchestrator: 16
+houses merge into one building; a plaza 5 across cut at the sand; a
+marble slab. Preview frames on a 4× slowed page in `grown-harbour`,
+sweeping the pointer: 6-across houses 16.7 ms median, 33 ms p95,
+against 17 ms p95 for one house. Preview at :5180; not signed off,
+not live.
