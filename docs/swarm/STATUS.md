@@ -2497,3 +2497,27 @@ bad bugs (2026-11-30). Gate green on `fd2be21c`; reproduced on
 littlecity.io before (land changed in the stadium town, then its post
 opened: slabs over the west stand) and clean after. On `main` as a
 cherry-pick. **Base the next release on `main`.**
+
+**2026-11-30, ~17:55 PST: live is the build from `ac44d172`** (bundle
+`app-BeZ7qTSJ.js`), published by the Global Village chat after Derek
+tried the preview and said "these all look good ... batch deploy it".
+It is the live build `fd2be21c` (land-slab fix) plus: **the world is 64
+storeys tall** (was 32; `feat/taller-world-engine`: a town of 32 storeys
+or fewer saves byte for byte as before, 30 old codes pinned in
+`src/world/taller-world.test.ts`; storeys 32+ go in a new section,
+bit 3 `SECTION_TALL`, so an older build says "different version"; codec
+fingerprint `559e93cb789d`, was `3af3b07af64c`); the share prompt
+comes once for every town (was once a browser); ten Chinese showcase
+towns' code (`server/showcase-cn-*.ts`). **The forum server went up
+first** (`tools/deploy-forum-fly.sh` from the same commit, database
+backed up to `/data/pre-tall-2026-11-30.db`) with the full-power admin
+page (hand-set like and copy counts kept through recounts in new
+`likes_extra`/`copies_extra` columns, editing, comment-as, bulk delete,
+rename, delete-everything). Gate green on `ac44d172`
+(`preview/taller-world-release`). Pushed to `main`. Checked after: home,
+/guide/, /about/, /zh/, sitemap 200; analytics key in the build; on
+littlecity.io the feed, a post, Visit and Back work, and the 60-storey
+Lujiazui town opens. **Base the next release on `main` (`ac44d172` or
+later); any game release must keep codec `559e93cb789d` or put the forum
+server up first.** Not in it: fire perf (`wt-fire-perf`), camera lock
+(`feat/camera-lock`), fly on touch (`feat/fly-touch`).
