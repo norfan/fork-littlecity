@@ -125,6 +125,30 @@ export function clip(s: string, max: number): string {
 /** The limits the server keeps (design, "What it checks on every post"). */
 export const LIMITS = { caption: 140, name: 20, comment: 280, code: 200_000, thumbBytes: 40 * 1024 } as const;
 
+/** Where a player with no forum identity keeps the random id their visits are counted by (nothing else is in it). */
+export const VISITOR_KEY = 'lc:visitor';
+
+/** The visitor id kept in storage, made now if there is none (one for the page when storage refuses). */
+let pageVisitor = '';
+export function visitorId(storage: Pick<Storage, 'getItem' | 'setItem'> | null): string {
+  try {
+    const kept = storage?.getItem(VISITOR_KEY) ?? '';
+    if (/^[0-9a-z]{12}$/.test(kept)) return kept;
+  } catch {
+    // unreadable: make one
+  }
+  if (!pageVisitor) {
+    const bytes = crypto.getRandomValues(new Uint8Array(12));
+    pageVisitor = Array.from(bytes, (b) => '0123456789abcdefghijklmnopqrstuvwxyz'[b % 36]).join('');
+  }
+  try {
+    storage?.setItem(VISITOR_KEY, pageVisitor);
+  } catch {
+    // kept for this page only
+  }
+  return pageVisitor;
+}
+
 export interface ForumApiOptions {
   base: string;
   storage: Pick<Storage, 'getItem' | 'setItem'> | null;
@@ -152,7 +176,9 @@ export interface ForumApi {
   removeComment(id: string): Promise<void>;
   /** New likes and comments on the player's posts since they last opened the forum. */
   news(): Promise<{ likes: number; comments: number }>;
-  seen(what: 'forum' | 'mine'): Promise<void>;
+  seen(what: 'forum' | 'mine' | 'away'): Promise<void>;
+  /** The player opened a post's town to look round (counted once per visitor for "while you were away"). */
+  visited(id: string): Promise<void>;
   /** The picture of a post. */
   picture(id: string): string;
   /** The small picture of a post, for a card in the grid (the server sends the full one if there is none). */
@@ -364,6 +390,11 @@ export function createForumApi(opts: ForumApiOptions): ForumApi {
     async seen(what) {
       const who = current();
       if (who) await call('POST', '/v1/me/seen', { what }, who.secret);
+    },
+    async visited(id) {
+      // No identity is made for this: someone with none says who they are with the visitor id the game keeps.
+      const who = current();
+      await call('POST', `/v1/posts/${enc(id)}/visited`, who ? {} : { visitor: visitorId(opts.storage) }, who?.secret);
     },
     picture: (id) => `${base}/pics/${enc(id)}.jpg`,
     thumb: (id) => `${base}/pics/${enc(id)}.t.jpg`,

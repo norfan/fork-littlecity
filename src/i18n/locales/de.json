@@ -111,6 +111,7 @@
   "A harvest supper on the square": "Ein Erntemahl auf dem Platz",
   "Wedding bells at the chapel": "Hochzeitsglocken an der Kapelle",
   "Children waving a ship in": "Kinder winken ein Schiff in den Hafen",
+  "the top of the world: nothing goes higher": "der obere Rand der Welt: höher geht nichts",
   "outside the map": "außerhalb der Karte",
   "Level brings the ground to the height where you press: drag from there across the ground": "Ebnen bringt den Boden auf die Höhe, wo du drückst: zieh von dort aus über den Boden",
   "some of the ground cannot move: something on it would be in the way": "ein Teil des Bodens kann sich nicht bewegen: etwas darauf wäre im Weg",
@@ -123,6 +124,21 @@
   "Esc to land": "Esc zum Landen",
   "W A S D fly · Space up · Shift down · wheel for speed": "W A S D fliegen · Leertaste hoch · Umschalt runter · Mausrad für Tempo",
   "Speed ×{speed}": "Tempo ×{speed}",
+  "{n} people visited your town": {
+    "one": "{n} Person hat deine Stadt besucht",
+    "other": "{n} Personen haben deine Stadt besucht"
+  },
+  "{n} likes": {
+    "one": "{n} Like",
+    "other": "{n} Likes"
+  },
+  "{n} copies made of your town": {
+    "one": "{n} Kopie deiner Stadt",
+    "other": "{n} Kopien deiner Stadt"
+  },
+  "While you were away": "Während du weg warst",
+  "See my posts": "Meine Beiträge ansehen",
+  "Nice!": "Super!",
   "Global Village: {n} new": "Globales Dorf: {n} neu",
   "Everyone’s towns": "Die Städte von allen",
   "Press Global Village at the top to see towns other players have posted. Like them, say something, visit them, or make a copy to build on.": "Tippe oben auf Globales Dorf, um Städte zu sehen, die andere gepostet haben. Like sie, sag etwas, besuche sie oder mach eine Kopie, um weiterzubauen.",
@@ -190,10 +206,10 @@
   "A garden town is growing.": "Eine Gartenstadt wächst.",
   "Tap − and + to make it taller or shorter": "Tippe auf − und +, um es höher oder niedriger zu machen",
   "Scroll to make it taller or shorter": "Scrolle, um es höher oder niedriger zu machen",
-  "Tap − and + to make the brush wider or narrower": "Tippe auf − und +, um den Pinsel breiter oder schmaler zu machen",
   "Tap − and + to place a bigger or smaller square of them": "Tippe auf − und +, um ein größeres oder kleineres Quadrat davon zu setzen",
-  "Scroll to make the brush wider or narrower": "Scrolle, um den Pinsel breiter oder schmaler zu machen",
   "Scroll to place a bigger or smaller square of them": "Scrolle, um ein größeres oder kleineres Quadrat davon zu setzen",
+  "Tap − and + to make the brush wider or narrower": "Tippe auf − und +, um den Pinsel breiter oder schmaler zu machen",
+  "Scroll to make the brush wider or narrower": "Scrolle, um den Pinsel breiter oder schmaler zu machen",
   "Tap − and + to make it longer or shorter": "Tippe auf − und +, um es länger oder kürzer zu machen",
   "Scroll to make it longer or shorter": "Scrolle, um es länger oder kürzer zu machen",
   "Drag the land to shape it. Drag the sea to turn the view.": "Zieh über das Land, um es zu formen. Zieh über das Meer, um die Ansicht zu drehen.",
@@ -408,7 +424,6 @@
   "the land can rise no higher": "das Land kann nicht höher steigen",
   "a dock or a bridge stands on this water": "auf diesem Wasser steht ein Steg oder eine Brücke",
   "it would push something past the top of the world": "es würde etwas über den oberen Rand der Welt hinausschieben",
-  "the top of the world: nothing goes higher": "der obere Rand der Welt: höher geht nichts",
   "something above is in the way": "etwas darüber ist im Weg",
   "something beside it is in the way": "etwas daneben ist im Weg",
   "a dock stays on the water": "ein Steg bleibt auf dem Wasser",

@@ -536,6 +536,49 @@ describe('feeds', () => {
     expect((await call('GET', '/v1/me/news')).status).toBe(401);
   });
 
+  test('while you were away: visitors (each once, with or without an identity), likes, copies and comments by others since last told', async () => {
+    const mira = await player('mira');
+    const sam = await player('sam');
+    const id = await posted(mira.secret);
+    const other = await posted(mira.secret);
+    clock += 1000;
+    const visit = (post: string, opts: { secret?: string; visitor?: string }) =>
+      call('POST', `/v1/posts/${post}/visited`, { ...(opts.secret ? { secret: opts.secret } : {}), body: opts.visitor ? { visitor: opts.visitor } : {} });
+    expect((await visit(id, { visitor: 'abcdefghijk1' })).json).toEqual({ ok: true });
+    await visit(id, { visitor: 'abcdefghijk1' }); // the same visitor again: once
+    await visit(other, { visitor: 'abcdefghijk1' }); // and on her other post: still one person
+    await visit(id, { secret: sam.secret });
+    await visit(id, { secret: mira.secret }); // her own: not counted
+    expect((await visit(id, { visitor: 'NOT-AN-ID' })).status).toBe(400);
+    expect((await visit(id, {})).status).toBe(400);
+    expect((await visit('zzzzzzzzzz', { visitor: 'abcdefghijk1' })).status).toBe(404);
+    await call('PUT', `/v1/posts/${id}/like`, { secret: sam.secret });
+    await call('PUT', `/v1/posts/${id}/like`, { secret: mira.secret });
+    await call('POST', `/v1/posts/${id}/copied`, { secret: sam.secret });
+    await call('POST', `/v1/posts/${id}/comments`, { secret: sam.secret, body: { text: 'lovely' } });
+    // Never told before: everything since she posted.
+    expect((await call('GET', '/v1/me/away', { secret: mira.secret })).json).toEqual({ visits: 2, likes: 1, copies: 1, comments: 1 });
+    clock += 1000;
+    expect((await call('POST', '/v1/me/seen', { secret: mira.secret, body: { what: 'away' } })).json).toEqual({ ok: true });
+    expect((await call('GET', '/v1/me/away', { secret: mira.secret })).json).toEqual({ visits: 0, likes: 0, copies: 0, comments: 0 });
+    clock += 1000;
+    await visit(other, { visitor: 'zyxwvutsrq98' });
+    expect((await call('GET', '/v1/me/away', { secret: mira.secret })).json).toEqual({ visits: 1, likes: 0, copies: 0, comments: 0 });
+    // Opening the forum doesn't touch what "while you were away" has to tell.
+    await call('POST', '/v1/me/seen', { secret: mira.secret, body: { what: 'forum' } });
+    expect((await call('GET', '/v1/me/away', { secret: mira.secret })).json.visits).toBe(1);
+    expect((await call('GET', '/v1/me/away')).status).toBe(401);
+  });
+
+  test('a database from before visits gets them, and seen_away (never told), at start', async () => {
+    const mira = await player('mira');
+    await posted(mira.secret);
+    srv.forum.store.db.exec('DROP TABLE visits; ALTER TABLE players DROP COLUMN seen_away;');
+    await srv.close();
+    srv = await startForum({ dataDir: dir, port: 0, publicUrl: 'https://towns.test', gameUrl: 'https://game.test', now: () => clock });
+    expect((await call('GET', '/v1/me/away', { secret: mira.secret })).json).toEqual({ visits: 0, likes: 0, copies: 0, comments: 0 });
+  });
+
   test('feeds may be 15 s stale for others, never for the player who just wrote', async () => {
     const mira = await player('mira');
     const sam = await player('sam');

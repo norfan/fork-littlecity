@@ -21,7 +21,7 @@ import { clientAddress, CORS, readJson, sendError, sendJson } from './http';
 import { jpegSize } from './jpeg';
 import { LIMITS, Limiter } from './limits';
 import { sharePage } from './share';
-import { COMMENT_ID, decodeCursor, encodeCursor, POST_ID, Store, type CommentRow, type FeedCursor, type PlayerRow, type PostRow } from './store';
+import { COMMENT_ID, decodeCursor, encodeCursor, POST_ID, Store, VISITOR_ID, type CommentRow, type FeedCursor, type PlayerRow, type PostRow } from './store';
 import { cleanText, codePoints } from './text';
 import { townProblem } from './town';
 
@@ -69,6 +69,7 @@ export function createForum(opts: ForumOptions): Forum {
   const log = opts.log ?? ((m: string) => process.stderr.write(`${m}\n`));
   const likes = new Limiter(LIMITS.likesPerHour, HOUR);
   const identities = new Limiter(LIMITS.identitiesPerDay, DAY);
+  const visits = new Limiter(LIMITS.visitsPerHour, HOUR);
   const cache = new Map<string, { at: number; page: Page }>();
   /** Players who wrote something lately, and when: they read the feeds fresh. */
   const wrote = new Map<string, number>();
@@ -81,6 +82,7 @@ export function createForum(opts: ForumOptions): Forum {
     lastSweep = t;
     likes.sweep(t);
     identities.sweep(t);
+    visits.sweep(t);
     admin.sweep(t);
     for (const [id, at] of wrote) if (t - at > LIMITS.feedCacheMs) wrote.delete(id);
     for (const [k, v] of cache) if (t - v.at > LIMITS.feedCacheMs) cache.delete(k);
@@ -186,11 +188,17 @@ export function createForum(opts: ForumOptions): Forum {
       return sendJson(res, 200, store.news(me.id, me.seen_forum));
     }
 
+    // "While you were away" (shown when the game opens): what happened on the player's posts since they were last told.
+    if (path === '/v1/me/away' && method === 'GET') {
+      const me = player(req);
+      return sendJson(res, 200, store.away(me.id, me.seen_away));
+    }
+
     if (path === '/v1/me/seen' && method === 'POST') {
       const me = player(req);
       const body = await readJson(req, LIMITS.smallBody, ['what']);
-      if (body.what !== 'forum' && body.what !== 'mine') refuse(400, 'badRequest');
-      store.setSeen(me.id, body.what as 'forum' | 'mine', t);
+      if (body.what !== 'forum' && body.what !== 'mine' && body.what !== 'away') refuse(400, 'badRequest');
+      store.setSeen(me.id, body.what as 'forum' | 'mine' | 'away', t);
       return sendJson(res, 200, { ok: true });
     }
 
@@ -306,6 +314,18 @@ export function createForum(opts: ForumOptions): Forum {
       return sendJson(res, 200, { copies });
     }
 
+    // A post's town opened to look round. Anyone may say so (no identity needed): the player's id if they have
+    // one, else the random visitor id the game keeps. Counted once per visitor; never the post's own player.
+    if ((m = /^\/v1\/posts\/([^/]+)\/visited$/.exec(path)) && method === 'POST') {
+      const me = viewer(req);
+      const post = shownPost(m[1]!, me);
+      const body = await readJson(req, LIMITS.smallBody, ['visitor']);
+      const visitor = me?.id ?? (typeof body.visitor === 'string' && VISITOR_ID.test(body.visitor) ? body.visitor : refuse(400, 'badRequest'));
+      if (!visits.take(clientAddress(req, opts.clientHeader), t)) refuse(429, 'slowDown');
+      store.visited(post.id, visitor, t);
+      return sendJson(res, 200, { ok: true });
+    }
+
     if ((m = /^\/v1\/comments\/([^/]+)$/.exec(path)) && method === 'DELETE') {
       const me = player(req);
       const c = COMMENT_ID.test(m[1]!) ? store.comment(m[1]!) : undefined;
@@ -316,7 +336,7 @@ export function createForum(opts: ForumOptions): Forum {
       return sendJson(res, 200, { ok: true });
     }
 
-    if (/^\/v1\/(players|me|me\/news|me\/seen|posts(\/[^/]+(\/(like|copied|comments))?)?|comments\/[^/]+)$/.test(path)) refuse(405, 'badRequest');
+    if (/^\/v1\/(players|me|me\/news|me\/away|me\/seen|posts(\/[^/]+(\/(like|copied|visited|comments))?)?|comments\/[^/]+)$/.test(path)) refuse(405, 'badRequest');
     refuse(404, 'notFound');
   }
 

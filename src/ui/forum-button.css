@@ -113,3 +113,63 @@
 .lc-forum-open > .lc-toasts {
   display: none !important;
 }
+
+/* "While you were away" (forum-button.ts, awayCard): under the button with the banners, a title, a line for each
+   thing that happened with its drawing, and two buttons. */
+.lc-away {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 14px 20px 14px;
+  min-width: min(290px, calc(100vw - 40px));
+  animation: lc-away-in 0.35s ease-out;
+}
+.lc-away-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  text-align: center;
+}
+.lc-away-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.lc-away-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.lc-away-n {
+  font-size: 20px;
+  font-weight: 800;
+}
+.lc-away-icon {
+  flex: none;
+  display: block;
+  width: 30px;
+  height: 30px;
+}
+.lc-away-row[data-away='likes'] .lc-away-icon path {
+  fill: var(--lc-refuse);
+}
+.lc-away-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 2px;
+}
+@keyframes lc-away-in {
+  from { opacity: 0; transform: translateY(-8px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-away { animation: none; }
+}

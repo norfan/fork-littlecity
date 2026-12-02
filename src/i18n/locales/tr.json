@@ -111,6 +111,7 @@
   "A harvest supper on the square": "Meydanda hasat yemeği",
   "Wedding bells at the chapel": "Şapelde düğün çanları",
   "Children waving a ship in": "Gelen gemiye el sallayan çocuklar",
+  "the top of the world: nothing goes higher": "dünyanın tavanı: daha yukarı bir şey konamaz",
   "outside the map": "haritanın dışında",
   "Level brings the ground to the height where you press: drag from there across the ground": "Düzle, toprağı bastığın yerin yüksekliğine getirir: oradan toprağın üstünde sürükle",
   "some of the ground cannot move: something on it would be in the way": "toprağın bir kısmı oynatılamıyor: üstündeki bir şey engel olur",
@@ -123,6 +124,21 @@
   "Esc to land": "İnmek için Esc",
   "W A S D fly · Space up · Shift down · wheel for speed": "W A S D uç · Boşluk yukarı · Shift aşağı · tekerlek hız",
   "Speed ×{speed}": "Hız ×{speed}",
+  "{n} people visited your town": {
+    "one": "{n} kişi kasabanı ziyaret etti",
+    "other": "{n} kişi kasabanı ziyaret etti"
+  },
+  "{n} likes": {
+    "one": "{n} beğeni",
+    "other": "{n} beğeni"
+  },
+  "{n} copies made of your town": {
+    "one": "Kasabanın {n} kopyası yapıldı",
+    "other": "Kasabanın {n} kopyası yapıldı"
+  },
+  "While you were away": "Sen yokken",
+  "See my posts": "Gönderilerimi gör",
+  "Nice!": "Harika!",
   "Global Village: {n} new": "Küresel Köy: {n} yeni",
   "Everyone’s towns": "Herkesin kasabaları",
   "Press Global Village at the top to see towns other players have posted. Like them, say something, visit them, or make a copy to build on.": "Diğer oyuncuların paylaştığı kasabaları görmek için üstteki Küresel Köy'e dokun. Beğen, bir şey söyle, ziyaret et ya da üzerine inşa etmek için kopyasını al.",
@@ -190,10 +206,10 @@
   "A garden town is growing.": "Bir bahçe kasabası büyüyor.",
   "Tap − and + to make it taller or shorter": "Yükseltmek ya da alçaltmak için − ve + düğmelerine dokun",
   "Scroll to make it taller or shorter": "Yükseltmek ya da alçaltmak için kaydır",
-  "Tap − and + to make the brush wider or narrower": "Fırçayı genişletmek ya da daraltmak için − ve + düğmelerine dokun",
   "Tap − and + to place a bigger or smaller square of them": "Daha büyük ya da daha küçük bir kare yerleştirmek için − ve + düğmelerine dokun",
-  "Scroll to make the brush wider or narrower": "Fırçayı genişletmek ya da daraltmak için kaydır",
   "Scroll to place a bigger or smaller square of them": "Daha büyük ya da daha küçük bir kare yerleştirmek için kaydır",
+  "Tap − and + to make the brush wider or narrower": "Fırçayı genişletmek ya da daraltmak için − ve + düğmelerine dokun",
+  "Scroll to make the brush wider or narrower": "Fırçayı genişletmek ya da daraltmak için kaydır",
   "Tap − and + to make it longer or shorter": "Uzatmak ya da kısaltmak için − ve + düğmelerine dokun",
   "Scroll to make it longer or shorter": "Uzatmak ya da kısaltmak için kaydır",
   "Drag the land to shape it. Drag the sea to turn the view.": "Karayı sürükleyip şekillendir. Denizi sürükleyip görüşü döndür.",
@@ -408,7 +424,6 @@
   "the land can rise no higher": "kara daha fazla yükselemez",
   "a dock or a bridge stands on this water": "bu suyun üstünde bir iskele ya da köprü var",
   "it would push something past the top of the world": "bir şeyi dünyanın tavanından dışarı iterdi",
-  "the top of the world: nothing goes higher": "dünyanın tavanı: daha yukarı bir şey konamaz",
   "something above is in the way": "yukarıdaki bir şey engel oluyor",
   "something beside it is in the way": "yanındaki bir şey engel oluyor",
   "a dock stays on the water": "iskele suyun üstünde kalır",

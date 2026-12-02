@@ -1,16 +1,18 @@
 // Global Village's button (docs/superpowers/specs/2026-11-27-town-forum-design.md): the pill at the top
 // centre that opens the forum, the heart and number of new likes and comments on the player's posts, and
-// the forum's few lines in the Almanac. Owner: Interface.
+// the forum's few lines in the Almanac, and "while you were away" (who visited, liked, copied and said something
+// on the player's posts since they were last told; Derek, 2026-12-02). Owner: Interface.
 //
 // This is the only forum code in the start bundle. The forum itself (src/forum/) is fetched with a dynamic
 // import() the first time the button is pressed, a post is asked for (?post=<id>) or My towns' Post is
-// pressed. The one request made without the player asking is GET /v1/me/news, once a visit, after the town
-// is on screen, and only when lc:forum says the player has posted something. Nothing here touches a town.
+// pressed. The requests made without the player asking are GET /v1/me/news and GET /v1/me/away, once a visit,
+// after the town is on screen, and only when lc:forum says the player has posted something (then POST
+// /v1/me/seen once the away card is shown). Nothing here touches a town.
 //
 // VITE_FORUM_URL (.env.production, like the PostHog key) is the server's address; empty means no forum at
 // all: no button, no request, nothing. (In development, ?forum=<address> too: see devForum.)
 
-import { t } from '@/i18n';
+import { num, t } from '@/i18n';
 import { el } from './dom';
 import { icon } from './icons';
 import './forum-button.css';
@@ -126,6 +128,62 @@ export interface ForumButtonOptions {
   /** For tests: fetch. */
   fetch?: typeof fetch;
   changed?(open: boolean): void;
+  /** Puts "while you were away" on screen (where the banners go); without it the card is never shown. */
+  showAway?(card: HTMLElement, news: AwayNews): void;
+}
+
+/** What happened on the player's posts since they were last told (GET /v1/me/away). */
+export interface AwayNews {
+  visits: number;
+  likes: number;
+  copies: number;
+  comments: number;
+}
+
+/** Reads the server's answer; null if it is not one, or if nothing happened. */
+export function readAway(raw: unknown): AwayNews | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+  const news = { visits: n(r.visits), likes: n(r.likes), copies: n(r.copies), comments: n(r.comments) };
+  return news.visits + news.likes + news.copies + news.comments > 0 ? news : null;
+}
+
+/**
+ * "While you were away": a card with a line for each thing that happened (none for a zero), See my posts (the
+ * forum on Mine) and Nice! to put it away.
+ */
+export function awayCard(news: AwayNews, actions: { see(): void }): HTMLElement {
+  // The number stands out: the line is split round it (as the language wrote it, digit grouping and all).
+  const row = (iconId: string, text: string, kind: string, n: number): HTMLElement => {
+    const shown = num(n);
+    const at = text.indexOf(shown);
+    const words = at < 0 ? [el('span', { text })] : [el('span', { text: text.slice(0, at) }), el('b', { class: 'lc-away-n', text: shown }), el('span', { text: text.slice(at + shown.length) })];
+    return el('li', { class: 'lc-away-row', attrs: { 'data-away': kind } }, [el('span', { class: 'lc-away-icon', html: icon(iconId) }), el('span', { class: 'lc-away-text' }, words)]);
+  };
+  const rows: HTMLElement[] = [];
+  if (news.visits) rows.push(row('people', t({ one: '{n} person visited your town', other: '{n} people visited your town' }, { n: news.visits }), 'visits', news.visits));
+  if (news.likes) rows.push(row('heart', t({ one: '{n} like', other: '{n} likes' }, { n: news.likes }), 'likes', news.likes));
+  if (news.copies) rows.push(row('towns', t({ one: '{n} copy made of your town', other: '{n} copies made of your town' }, { n: news.copies }), 'copies', news.copies));
+  if (news.comments) rows.push(row('talk', t({ one: '{n} comment', other: '{n} comments' }, { n: news.comments }), 'comments', news.comments));
+  const card = el('div', { class: 'lc-card lc-away', attrs: { role: 'status', 'data-ui': 'away' } }, [
+    el('h3', { class: 'lc-away-title', text: t('While you were away') }),
+    el('ul', { class: 'lc-away-rows' }, rows),
+  ]);
+  const button = (label: string, primary: boolean, run: () => void): HTMLButtonElement =>
+    el('button', {
+      class: `lc-text-btn${primary ? ' lc-primary' : ''}`,
+      text: label,
+      attrs: { type: 'button' },
+      on: {
+        click: () => {
+          card.remove();
+          run();
+        },
+      },
+    });
+  card.append(el('div', { class: 'lc-away-actions' }, [button(t('See my posts'), true, actions.see), button(t('Nice!'), false, () => undefined)]));
+  return card;
 }
 
 export interface ForumButton {
@@ -196,12 +254,30 @@ export function createForumButton(opts: ForumButtonOptions): ForumButton {
 
   let shownOnce = false;
   let newsAsked = false;
+  /** "While you were away", if anything happened: shown, then the server is told so it starts counting again. */
+  const askAway = (f: typeof fetch, me: ForumIdentity): void => {
+    if (!opts.showAway) return;
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), FORUM_TIMEOUT_MS);
+    const auth = { Authorization: `Bearer ${me.secret}` };
+    void f(`${opts.base}/v1/me/away`, { headers: auth, signal: stop.signal })
+      .then((r) => (r.ok ? (r.json() as Promise<unknown>) : null))
+      .then((raw) => {
+        const news = readAway(raw);
+        if (!news || controller?.isOpen) return;
+        opts.showAway!(awayCard(news, { see: () => api.open('mine') }), news);
+        return f(`${opts.base}/v1/me/seen`, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ what: 'away' }) });
+      })
+      .catch(() => undefined)
+      .finally(() => clearTimeout(timer));
+  };
   const askNews = (): void => {
     newsAsked = true;
     const me = readIdentity(opts.storage);
     if (!me?.posted) return;
     const f = opts.fetch ?? (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
     if (!f) return;
+    askAway(f, me);
     const stop = new AbortController();
     const timer = setTimeout(() => stop.abort(), FORUM_TIMEOUT_MS);
     // No answer: no number, no message.

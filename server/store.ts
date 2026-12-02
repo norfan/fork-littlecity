@@ -66,6 +66,14 @@ CREATE TABLE IF NOT EXISTS copies (
   PRIMARY KEY (post, player)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS copies_player ON copies (player);
+-- Who opened a post's town to look round (added 2026-12-02, "while you were away"). A visitor is the player's
+-- id, or a random id the game keeps for someone with no identity: no secret, nothing else about them.
+CREATE TABLE IF NOT EXISTS visits (
+  post TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  visitor TEXT NOT NULL,
+  created INTEGER NOT NULL,
+  PRIMARY KEY (post, visitor)
+) STRICT, WITHOUT ROWID;
 `;
 
 /** Ids are random letters and digits: posts 10, players and comments 12. */
@@ -73,6 +81,8 @@ const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz';
 export const POST_ID = /^[0-9a-z]{10}$/;
 export const PLAYER_ID = /^[0-9a-z]{12}$/;
 export const COMMENT_ID = /^[0-9a-z]{12}$/;
+/** A visitor with no identity: a random id the game keeps (src/forum/api.ts). */
+export const VISITOR_ID = /^[0-9a-z]{12}$/;
 
 export function newId(length: number): string {
   const bytes = randomBytes(length * 2);
@@ -91,6 +101,7 @@ export interface PlayerRow {
   blocked: number;
   seen_forum: number;
   seen_mine: number;
+  seen_away: number;
 }
 
 /** A post as the feeds read it (the town code is left out). */
@@ -141,6 +152,10 @@ export class Store {
     const columns = new Set(this.all<{ name: string }>('PRAGMA table_info(posts)').map((c) => c.name));
     if (!columns.has('likes_extra')) this.db.exec('ALTER TABLE posts ADD COLUMN likes_extra INTEGER NOT NULL DEFAULT 0');
     if (!columns.has('copies_extra')) this.db.exec('ALTER TABLE posts ADD COLUMN copies_extra INTEGER NOT NULL DEFAULT 0');
+    // Added 2026-12-02: when the player was last told "while you were away". 0 (never) for everyone before,
+    // so the first time counts everything since they posted.
+    const playerColumns = new Set(this.all<{ name: string }>('PRAGMA table_info(players)').map((c) => c.name));
+    if (!playerColumns.has('seen_away')) this.db.exec('ALTER TABLE players ADD COLUMN seen_away INTEGER NOT NULL DEFAULT 0');
   }
 
   close(): void {
@@ -183,19 +198,42 @@ export class Store {
   }
 
   playerBySecret(secret: string): PlayerRow | undefined {
-    return this.one<PlayerRow>('SELECT id, name, created, blocked, seen_forum, seen_mine FROM players WHERE secret_hash = ?', hashSecret(secret));
+    return this.one<PlayerRow>('SELECT id, name, created, blocked, seen_forum, seen_mine, seen_away FROM players WHERE secret_hash = ?', hashSecret(secret));
   }
 
   player(id: string): PlayerRow | undefined {
-    return this.one<PlayerRow>('SELECT id, name, created, blocked, seen_forum, seen_mine FROM players WHERE id = ?', id);
+    return this.one<PlayerRow>('SELECT id, name, created, blocked, seen_forum, seen_mine, seen_away FROM players WHERE id = ?', id);
   }
 
   setName(id: string, name: string): void {
     this.run('UPDATE players SET name = ? WHERE id = ?', name, id);
   }
 
-  setSeen(id: string, what: 'forum' | 'mine', now: number): void {
-    this.run(what === 'forum' ? 'UPDATE players SET seen_forum = ? WHERE id = ?' : 'UPDATE players SET seen_mine = ? WHERE id = ?', now, id);
+  setSeen(id: string, what: 'forum' | 'mine' | 'away', now: number): void {
+    this.run(`UPDATE players SET seen_${what} = ? WHERE id = ?`, now, id);
+  }
+
+  /** Someone opened a post's town to look round: counted once per visitor (the post's own player is not counted). */
+  visited(post: string, visitor: string, now: number): void {
+    this.run('INSERT OR IGNORE INTO visits (post, visitor, created) SELECT id, ?, ? FROM posts WHERE id = ? AND player <> ?', visitor, now, post, visitor);
+  }
+
+  /**
+   * "While you were away": on the player's posts since a time, the people who visited (each once, whichever
+   * posts they saw), and the likes, copies and comments by others (not blocked).
+   */
+  away(id: string, since: number): { visits: number; likes: number; copies: number; comments: number } {
+    const n = (sql: string): number => this.one<{ n: number }>(sql, id, since)!.n;
+    return {
+      visits: n(`SELECT COUNT(DISTINCT v.visitor) AS n FROM visits v JOIN posts p ON p.id = v.post
+                 WHERE p.player = ? AND v.visitor <> p.player AND v.created > ?`),
+      likes: n(`SELECT COUNT(*) AS n FROM likes l JOIN posts p ON p.id = l.post JOIN players x ON x.id = l.player
+                WHERE p.player = ? AND l.player <> p.player AND l.created > ? AND x.blocked = 0`),
+      copies: n(`SELECT COUNT(*) AS n FROM copies k JOIN posts p ON p.id = k.post JOIN players x ON x.id = k.player
+                 WHERE p.player = ? AND k.player <> p.player AND k.created > ? AND x.blocked = 0`),
+      comments: n(`SELECT COUNT(*) AS n FROM comments c JOIN posts p ON p.id = c.post JOIN players x ON x.id = c.player
+                   WHERE p.player = ? AND c.player <> p.player AND c.created > ? AND x.blocked = 0`),
+    };
   }
 
   /** New likes and comments by others (not blocked) on the player's posts since a time. */
@@ -494,7 +532,7 @@ export class Store {
     const where = opts.q ? 'WHERE (pl.name LIKE ? ESCAPE \'\\\' OR pl.id = ?)' : '';
     const args = opts.q ? [`%${opts.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`, opts.q] : [];
     const rows = this.all<PlayerRow & { posts: number; comments: number; likes: number }>(
-      `SELECT pl.id, pl.name, pl.created, pl.blocked, pl.seen_forum, pl.seen_mine,
+      `SELECT pl.id, pl.name, pl.created, pl.blocked, pl.seen_forum, pl.seen_mine, pl.seen_away,
          (SELECT COUNT(*) FROM posts WHERE player = pl.id) AS posts, (SELECT COUNT(*) FROM comments WHERE player = pl.id) AS comments,
          (SELECT COUNT(*) FROM likes WHERE player = pl.id) AS likes
        FROM players pl ${where} ORDER BY pl.created DESC, pl.id DESC LIMIT ? OFFSET ?`, ...args, opts.limit, opts.offset);
@@ -512,7 +550,7 @@ export class Store {
 
   blockedPlayers(): (PlayerRow & { posts: number; comments: number })[] {
     return this.all(
-      `SELECT pl.id, pl.name, pl.created, pl.blocked, pl.seen_forum, pl.seen_mine,
+      `SELECT pl.id, pl.name, pl.created, pl.blocked, pl.seen_forum, pl.seen_mine, pl.seen_away,
          (SELECT COUNT(*) FROM posts WHERE player = pl.id) AS posts, (SELECT COUNT(*) FROM comments WHERE player = pl.id) AS comments
        FROM players pl WHERE pl.blocked = 1 ORDER BY pl.created DESC`);
   }

@@ -34,6 +34,7 @@ function fakeApi(over: Partial<ForumApi> = {}): ForumApi & { pages: Record<strin
     remove: async () => undefined,
     like: vi.fn(async () => undefined),
     copied: async () => undefined,
+    visited: vi.fn(async () => undefined),
     comment: async (_: string, text: string): Promise<Comment> => ({ id: 'c', name: 'me', text, created: Date.now(), mine: true }),
     removeComment: async () => undefined,
     news: async () => ({ likes: 0, comments: 0 }),
@@ -186,6 +187,8 @@ describe('a post', () => {
     expect(box.value).toBe('');
     view.querySelector('[data-forum="visit"]')!.click();
     expect(visits).toEqual([{ id: 'a', name: 'mira', code: 'TOWNCODE' }]);
+    // The server is told, for the poster's "while you were away".
+    expect(api.visited).toHaveBeenCalledWith('a');
     expect(f.forum.isOpen).toBe(false);
     // Back to my town: the forum opens again on the post.
     backTo!();

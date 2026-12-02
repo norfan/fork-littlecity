@@ -156,6 +156,7 @@ export function createPostView(host: PostViewHost, id: string): PostView {
       });
       if (reason) return host.say(reason);
       track('post_visited');
+      host.api.visited(post.id).catch(() => undefined);
       host.close();
     });
     const heart = heartButton(post, (liked) => toggleLike(host.api, post, liked, (p) => (heart.show(p), host.changed(p)), host.say), 'lc-forum-heart-big');

@@ -180,6 +180,42 @@ describe('Global Village', () => {
     expect(await a.page.isHidden('[data-ui="forum-badge"]')).toBe(true);
   });
 
+  test('while you were away: the poster coming back is told who visited (a visitor with no identity counted once), liked and copied; See my posts opens Mine; told once', async () => {
+    const a = await player();
+    const id = await postTown(a.page, 'mira', 'come and see');
+    await a.page.click('[data-forum="close"]');
+
+    const b = await player('', TOWN_B);
+    await openPost(b.page, id);
+    for (let i = 0; i < 2; i++) {
+      // Back to my town brings the forum back on the post: the second visit is from there.
+      await b.page.click('[data-forum="visit"]');
+      await b.page.waitForSelector('[data-ui="banner"]:has-text("This is mira\'s town.")');
+      await b.page.click('[data-ui="banner"] button:has-text("Back to my town")');
+      await b.page.waitForSelector(`[data-forum="post"][data-post="${id}"]`);
+    }
+    // Visiting made no identity: the visit is counted by the visitor id the game keeps.
+    expect(await b.page.evaluate(() => [localStorage.getItem('lc:forum'), /^[0-9a-z]{12}$/.test(localStorage.getItem('lc:visitor') ?? '')])).toEqual([null, true]);
+    await b.page.click(`[data-forum="post"][data-post="${id}"] [data-forum="like"]`);
+    await b.page.waitForFunction((pid) => document.querySelector(`[data-forum="post"][data-post="${pid}"] [data-forum="like"]`)?.getAttribute('aria-pressed') === 'true', id);
+
+    await again(a.page);
+    await a.page.waitForSelector('[data-ui="away"]', { timeout: 20_000 });
+    expect(await a.page.textContent('[data-ui="away"] .lc-away-title')).toBe('While you were away');
+    expect(await a.page.textContent('[data-away="visits"]')).toBe('1 person visited your town');
+    expect(await a.page.textContent('[data-away="likes"]')).toBe('1 like');
+    expect(await a.page.isVisible('[data-away="copies"]')).toBe(false);
+    await a.page.waitForTimeout(600);
+    await a.page.screenshot({ path: path.join(SHOTS, 'away.png') });
+    await a.page.click('[data-ui="away"] button:has-text("See my posts")');
+    await a.page.waitForSelector('[data-tab="mine"][aria-selected="true"]');
+    expect(await a.page.isVisible('[data-ui="away"]')).toBe(false);
+    // Told once: the next time, nothing new, no card.
+    await again(a.page);
+    await a.page.waitForTimeout(3000);
+    expect(await a.page.isVisible('[data-ui="away"]')).toBe(false);
+  });
+
   test('a comment with HTML in it shows as the characters typed; nothing runs', async () => {
     const { page, errors } = await player();
     let dialogs = 0;

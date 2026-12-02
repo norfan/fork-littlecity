@@ -739,6 +739,10 @@ export function createInterface(host: InterfaceHost): Interface {
           linkBox: (text, link) => feedback.linkBox(text, link),
           // While the forum is open, the game's toasts and banners wait under it (./forum-button.css).
           changed: (open) => void root.classList.toggle('lc-forum-open', open),
+          showAway(card, news) {
+            feedback.el.append(card);
+            track('forum_away', { ...news });
+          },
         })
       : null;
   // After ten pieces put down by hand in a town: "Nice town! Share it with Global Village?" (Derek, 2026-11-27),

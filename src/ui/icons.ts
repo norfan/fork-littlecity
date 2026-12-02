@@ -371,6 +371,10 @@ const DRAWINGS: Record<string, string> = {
   // A heart: likes (Global Village), filled when the player has liked.
   heart:
     `<path d="M24 40.4 Q9.6 31 6.6 22.2 Q4.4 13.6 11.6 10.2 Q19 7.6 24 15.4 Q29 7.6 36.4 10.2 Q43.6 13.6 41.4 22.2 Q38.4 31 24 40.4 Z" fill="${C.red}" stroke-width="2.4"/>`,
+  // A speech bubble with two lines of talk: comments (the forum's own, src/forum/glyphs.ts, for the start bundle's "while you were away").
+  talk:
+    `<path d="M7.4 11.6 Q7.6 8.4 11 8.4 L37.2 8.2 Q40.6 8.4 40.6 11.8 L40.4 29 Q40.2 32.2 37 32.2 L21.6 32.4 L13 40.2 L14 32.4 L10.8 32.4 Q7.6 32.2 7.6 29 Z" fill="${C.white}" stroke-width="2.4"/>` +
+    `<path stroke-width="2" d="M14 17 Q23.6 16 34 17 M14 23.6 Q21 22.8 28 23.4"/>`,
   // A cup of coffee on its saucer, steam rising: the tip jar (Ko-fi link in the corner).
   coffee:
     `<path ${thin} d="M18.4 13.6 Q15.8 10.6 18.6 7.6 Q21 5 18.8 2.8 M26.4 13.6 Q23.8 10.6 26.6 7.6 Q29 5 26.8 2.8"/>` +

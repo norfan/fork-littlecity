@@ -23,6 +23,8 @@ export const LIMITS = {
   /** Per player, an hour. No limit on posting (Derek, 2026-11-27). */
   commentsPerHour: 30,
   likesPerHour: 300,
+  /** Visits said, per network address, an hour (many players share one address in mainland China). */
+  visitsPerHour: 600,
   /** Per network address, a day: only stops a script (mainland carriers put many players behind one address). */
   identitiesPerDay: 300,
   /**

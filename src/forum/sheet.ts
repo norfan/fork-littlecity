@@ -436,6 +436,7 @@ export function createForum(opts: ForumOptions): ForumController {
           const reason = opts.app.visit({ id: p.id, name: p.name, code: p.code }, { back: () => api_.openPost(p.id), copied: () => countCopy(api, p.id) });
           if (reason) return say(reason);
           track('post_visited', { from: 'link' });
+          api.visited(p.id).catch(() => undefined);
         },
         (e: unknown) => {
           if (e instanceof ForumError && e.status === 404) say(t('That town is gone.'));
