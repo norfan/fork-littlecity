@@ -306,6 +306,7 @@ export function createForumButton(opts: ForumButtonOptions): ForumButton {
     setBadge(n) {
       const on = n > 0;
       badge.toggleAttribute('hidden', !on);
+      button.classList.toggle('lc-forum-has-badge', on);
       badgeCount.textContent = on ? badgeText(n) : '';
       button.setAttribute('aria-label', on ? t('Global Village: {n} new', { n: badgeText(n) }) : label);
     },
